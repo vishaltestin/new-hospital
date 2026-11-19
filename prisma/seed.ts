@@ -6273,6 +6273,90 @@ async function main() {
   }
 
 
+  // ─── Weigh-in history (Phase 9.1) ──────────────────────────────────────────
+  // Weight and height are what a growth / BMI chart is drawn from, and a chart
+  // needs more than one point. These are ordinary outpatient weigh-ins spread
+  // over a year, including two children whose growth is the point.
+  const weighedCount = await prisma.vitalSigns.count({
+    where: { weightKg: { not: null } },
+  })
+
+  if (weighedCount === 0) {
+    const nurse = staffByEmail.get("nurse.k@meridian.health")
+    const roster = await prisma.patient.findMany({
+      where: { organizationId: organization.id },
+      orderBy: { registeredAt: "asc" },
+      take: 12,
+      select: { id: true, dateOfBirth: true, firstName: true, lastName: true },
+    })
+
+    const ageOf = (dob: Date | null) =>
+      dob ? Math.floor((Date.now() - dob.getTime()) / (365.25 * 86_400_000)) : 30
+
+    // [weight kg …, height cm …, days ago …] — a steady line with one adult who
+    // has lost 6% of body weight, which is the finding the chart exists to show.
+    const ADULT_SERIES = [
+      { kg: [86.2, 87.0, 88.4, 89.1], cm: [170, 170, 170, 170] },
+      { kg: [62.4, 63.1, 61.8, 62.2], cm: [158, 158, 158, 158] },
+      { kg: [74.9, 73.6, 71.8, 70.4], cm: [176, 176, 176, 176] },
+      { kg: [91.5, 90.8, 92.2, 91.0], cm: [168, 168, 168, 168] },
+      { kg: [68.0, 68.4, 68.1, 68.6], cm: [165, 165, 165, 165] },
+      { kg: [55.2, 55.8, 54.9, 55.4], cm: [152, 152, 152, 152] },
+    ]
+    const DAYS_AGO = [430, 300, 170, 40]
+
+    // A child's numbers are derived from age rather than copied from a slot:
+    // a rough height of 76 + 6 cm a year and 8 + 2 kg a year, growing on by
+    // about 0.5 cm and 0.25 kg a month. Illustrative, not a percentile curve.
+    const childSeries = (age: number) => {
+      const startKg = Math.round((8 + 2 * age) * 10) / 10
+      const startCm = Math.round(76 + 6 * age)
+      return {
+        kg: [0, 1, 2, 3].map((step) => Math.round((startKg + step * 0.25) * 10) / 10),
+        cm: [0, 1, 2, 3].map((step) => Math.round((startCm + step * 0.5) * 10) / 10),
+      }
+    }
+
+    let adultIndex = 0
+    let readings = 0
+
+    for (const person of roster) {
+      const age = ageOf(person.dateOfBirth)
+      const series =
+        age < 18
+          ? childSeries(age)
+          : ADULT_SERIES[adultIndex++ % ADULT_SERIES.length]
+      if (!series) continue
+
+      for (const [index, days] of DAYS_AGO.entries()) {
+        const recordedAt = new Date(Date.now() - days * 86_400_000)
+        recordedAt.setUTCHours(9 + index, 20, 0, 0)
+        await prisma.vitalSigns.create({
+          data: {
+            patientId: person.id,
+            recordedAt,
+            recordedById: nurse?.id ?? null,
+            weightKg: series.kg[index],
+            heightCm: series.cm[index],
+            pulse: 72 + ((index * 7 + age) % 12),
+            systolic: 118 + ((index * 5 + age) % 14),
+            diastolic: 74 + ((index * 3) % 8),
+            respRate: 16,
+            spo2: 97 + (index % 2),
+            temperatureC: 36.6,
+            notes: index === 0 ? "Baseline weight at registration." : null,
+          },
+        })
+        readings += 1
+      }
+    }
+
+    console.log(`  ✓ weigh-ins: ${readings} readings across ${roster.length} patients`)
+  } else {
+    console.log(`  • weigh-ins: ${weighedCount} readings already present — skipped`)
+  }
+
+
   console.log("\n✅ Seed complete.")
   console.log(
     "   Sign in at /login with any account below and password " + DEMO_PASSWORD

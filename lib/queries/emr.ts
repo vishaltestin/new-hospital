@@ -131,6 +131,7 @@ export async function getPatientClinicalSummary(
     recentEncounters,
     activeDiagnoses,
     latestVitals,
+    vitalsHistory,
     pendingOrders,
   ] = await Promise.all([
     prisma.admission.findFirst({
@@ -179,12 +180,37 @@ export async function getPatientClinicalSummary(
       where: { patientId },
       orderBy: { recordedAt: "desc" },
       select: {
+        id: true,
         recordedAt: true,
         temperatureC: true,
         pulse: true,
+        respRate: true,
         systolic: true,
         diastolic: true,
         spo2: true,
+        weightKg: true,
+        heightCm: true,
+        painScore: true,
+      },
+    }),
+    // The weigh-in history: what the growth and BMI chart is drawn from.
+    prisma.vitalSigns.findMany({
+      where: { patientId },
+      orderBy: { recordedAt: "desc" },
+      take: 40,
+      select: {
+        id: true,
+        recordedAt: true,
+        weightKg: true,
+        heightCm: true,
+        systolic: true,
+        diastolic: true,
+        pulse: true,
+        respRate: true,
+        temperatureC: true,
+        spo2: true,
+        painScore: true,
+        randomGlucose: true,
       },
     }),
     prisma.clinicalOrder.count({
@@ -197,6 +223,7 @@ export async function getPatientClinicalSummary(
     recentEncounters,
     activeDiagnoses,
     latestVitals,
+    vitalsHistory,
     pendingOrders,
   }
 }

@@ -816,11 +816,26 @@ def emr_journey(encounter_id, patient_id, doctor_email, token_id):
                 "systolic": 126,
                 "diastolic": 80,
                 "spo2": 98,
+                "weightKg": 82.4,
+                "heightCm": 174,
+                "painScore": 3,
             }
         ],
         f"/encounters/{encounter_id}",
     )
     check("observations are recorded", vitals.get("ok"), vitals.get("error") or "")
+
+    weighed = sql(
+        f"select concat(weightKg, '|', heightCm) from VitalSigns "
+        f"where encounterId = '{encounter_id}' and weightKg is not null limit 1"
+    ).split("|")
+    check(
+        "weight and height are stored, not just accepted",
+        len(weighed) == 2
+        and abs(float(weighed[0]) - 82.4) < 0.01
+        and abs(float(weighed[1]) - 174) < 0.01,
+        str(weighed),
+    )
 
     inverted = call(
         "recordVitals",
@@ -871,6 +886,16 @@ def emr_journey(encounter_id, patient_id, doctor_email, token_id):
     check(
         "the encounter page renders the record",
         "Chest pain, unspecified" in chart and "Troponin I" in chart,
+    )
+    # 82.4 kg at 174 cm is a BMI of 27.2 — the chart must say so by itself.
+    check(
+        "the chart shows the BMI it derived from weight and height",
+        "27.2" in chart and "Obese" in chart,
+        "BMI row missing from the observations panel",
+    )
+    check(
+        "the closed chart still shows the weight that was taken",
+        "82.4" in chart and "174" in chart,
     )
     return encounter_id
 
@@ -3330,7 +3355,45 @@ def insights_journey():
         ),
     )
 
+    # The growth card is a clinician's view of the same chart, so it is checked
+    # with the doctor's session rather than the patient's.
     COOKIE = admin_cookie
+    patient_chart = get(
+        f"/patients/{sql('select id from Patient where userId is not null limit 1')}"
+    )
+    check(
+        "the patient chart carries a growth & measurements card",
+        "Growth &amp; measurements" in patient_chart,
+    )
+    check(
+        "the chart interprets the adult BMI it shows",
+        "Asian-Indian" in patient_chart,
+        "BMI band legend missing",
+    )
+    check(
+        "the chart carries the weigh-in history, not just the last number",
+        "Weight change" in patient_chart or "BSA" in patient_chart,
+    )
+    COOKIE = patient_cookie
+
+    COOKIE = admin_cookie
+    patient_chart = get(
+        f"/patients/{sql('select id from Patient where userId is not null limit 1')}"
+    )
+    check(
+        "the patient chart carries a growth & measurements card",
+        "Growth &amp; measurements" in patient_chart,
+    )
+    check(
+        "the chart interprets the adult BMI it shows",
+        "Asian-Indian" in patient_chart,
+        "BMI band legend missing",
+    )
+    check(
+        "the chart carries the weigh-in history, not just the last number",
+        "Weight change" in patient_chart or "BSA" in patient_chart,
+    )
+    COOKIE = patient_cookie
 
 
 def finish():

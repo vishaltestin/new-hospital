@@ -6,6 +6,7 @@ import {
   CalendarDays,
   FileText,
   FlaskConical,
+  Ruler,
   IdCard,
   Mail,
   MapPin,
@@ -20,6 +21,9 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { PatientAccountCard } from "@/components/billing/billing-panel"
+import { VitalsQuickStats } from "@/components/emr/vitals-quick-stats"
+import { BmiLegend, VitalsTrend } from "@/components/emr/vitals-trend"
+import { toVitalsPoints } from "@/lib/clinical/vitals"
 import { Separator } from "@/components/ui/separator"
 import { PageHeader } from "@/components/page-header"
 import { StatusBadge } from "@/components/clinical/labels"
@@ -395,6 +399,9 @@ export default async function PatientDetailPage({
                       {clinical.latestVitals.spo2
                         ? `${clinical.latestVitals.spo2}%`
                         : ""}
+                      {clinical.latestVitals.weightKg
+                        ? ` · ${clinical.latestVitals.weightKg} kg`
+                        : ""}
                       <span className="block text-muted-foreground">
                         {formatDateTime(clinical.latestVitals.recordedAt)}
                       </span>
@@ -437,6 +444,25 @@ export default async function PatientDetailPage({
                   </div>
                 </div>
               ) : null}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-1.5 text-sm font-medium">
+                <Ruler className="size-3.5" /> Growth &amp; measurements
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <VitalsQuickStats
+                points={toVitalsPoints(clinical.vitalsHistory)}
+                ageYears={calculateAge(patient.dateOfBirth)}
+              />
+              <VitalsTrend
+                points={toVitalsPoints(clinical.vitalsHistory)}
+                ageYears={calculateAge(patient.dateOfBirth)}
+              />
+              <BmiLegend />
             </CardContent>
           </Card>
 

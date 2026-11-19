@@ -802,6 +802,34 @@ async function main() {
   `
   check("every invoice balance reconciles", Number(badShares[0]?.n ?? 0) === 0)
 
+  // ── Vitals, BMI & growth (Phase 9.1) ─────────────────────────────────────
+  const [weighedReadings, measuredPatients] = await Promise.all([
+    base.vitalSigns.count({ where: { weightKg: { not: null } } }),
+    base.vitalSigns.findMany({
+      where: { weightKg: { not: null } },
+      distinct: ["patientId"],
+      select: { patientId: true },
+    }),
+  ])
+  check("patients are being weighed", weighedReadings > 0, String(weighedReadings))
+  check("more than one patient has a weight", measuredPatients.length > 1, String(measuredPatients.length))
+
+  const implausibleBmi = await base.$queryRaw<{ n: bigint }[]>`
+    select count(*) as n from VitalSigns
+    where weightKg is not null and heightCm is not null
+      and (weightKg / pow(heightCm / 100, 2)) not between 8 and 80
+  `
+  check("every weigh-in yields a plausible BMI", Number(implausibleBmi[0]?.n ?? 0) === 0)
+
+  const shrinking = await base.$queryRaw<{ n: bigint }[]>`
+    select count(*) as n from (
+      select patientId, heightCm,
+             lag(heightCm) over (partition by patientId order by recordedAt) as previous
+      from VitalSigns where heightCm is not null
+    ) t where previous is not null and heightCm < previous - 1
+  `
+  check("nobody gets shorter between readings", Number(shrinking[0]?.n ?? 0) === 0)
+
   const unverifiedLeak = await base.$queryRaw<{ n: bigint }[]>`
     select count(*) as n from LabOrderItem i
     join ClinicalOrder o on o.id = i.orderId

@@ -295,6 +295,8 @@ export async function getAdmission(
           systolic: true,
           diastolic: true,
           spo2: true,
+          weightKg: true,
+          heightCm: true,
         },
       },
       orders: {

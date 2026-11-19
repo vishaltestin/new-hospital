@@ -353,6 +353,7 @@ export default async function EncounterPage({
                 admissionId={encounter.admission?.id}
                 vitals={encounter.vitals}
                 canRecord={(canWrite || context.can("nursing:record")) && open}
+                ageYears={calculateAge(encounter.patient.dateOfBirth)}
               />
             </CardContent>
           </Card>

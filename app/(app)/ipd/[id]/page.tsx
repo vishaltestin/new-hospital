@@ -666,6 +666,7 @@ export default async function AdmissionPage({
                         ? `${vital.systolic}/${vital.diastolic} · `
                         : ""}
                       {vital.spo2 ? `${vital.spo2}%` : ""}
+                      {vital.weightKg ? ` · ${vital.weightKg} kg` : ""}
                     </span>
                   </p>
                 ))

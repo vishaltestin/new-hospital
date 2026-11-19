@@ -537,6 +537,14 @@ LIS/PACS/ABDM device integration, and statutory report formats. See `docs/PHASES
 | Patient portal  | `/portal`              | A patient's own appointments, verified results, bills and messages — in its own chrome     |
 | Integrations    | `/admin/integrations`  | The outbound channel registry with a status derived from the environment, plus delivery volume |
 
+**Observations & growth (added after the first review):** the observation panel asks for **weight and
+height** at every visit alongside the acute numbers, computes **BMI live**, colours it by the
+**Asian-Indian bands** (overweight from 23, obese from 25), and draws a **weight/BMI trend** and a
+**blood-pressure chart** from the readings. A child's chart adds **growth velocity** (kg/month, cm/year)
+and deliberately does not label a BMI band under 18 — paediatric BMI is read against percentile curves
+that this build does not carry. The patient 360 page shows the same history as a "Growth & measurements"
+card with BSA and mean arterial pressure.
+
 **Analytics & notification rules the server enforces:**
 
 1. **One catalogue, two renderings.** A report is declared once — title, permission, columns, query —

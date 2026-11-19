@@ -632,3 +632,35 @@ permission (`report:export`) and writes an audit row. Portal screens read one pa
 `logPhiView` like every other patient screen, and `Notification` carries no clinical detail — only a
 title, a short body and a link the reader is already entitled to follow.
 
+---
+
+## Observations, BMI & growth (Phase 9.1)
+
+```
+VitalSigns (per encounter or admission)
+   temperatureC · pulse · respRate · systolic · diastolic · spo2 · painScore · randomGlucose
+   weightKg · heightCm          ← asked at every visit, not when someone remembers
+        │
+        └── lib/clinical/vitals.ts (pure)
+               bmi · bmiBand · bsaMosteller · meanArterialPressure
+               toVitalsPoints · lastWeight · lastHeight · weightChange · growthVelocity
+                    ├── VitalsQuickStats   the line a doctor reads first
+                    ├── VitalsTrend        weight & BMI · blood pressure
+                    └── the observation table's BMI column
+```
+
+**BMI is derived, never stored.** A stored BMI would be a third source of truth that silently disagrees
+the moment a weight is corrected; the number is computed from the two measurements on the way out.
+
+**The bands are Indian.** Overweight starts at 23 and obesity at 25 (ICMR/WHO Asia-Pacific). The
+American 25/30 thresholds would call a material part of this population normal, so the label on screen
+says which bands it used.
+
+**A child's BMI is plotted, not interpreted.** Paediatric BMI is read against age-and-sex percentile
+curves; rather than invent them, the chart shows the trend and the growth velocity (kg/month, cm/year)
+and states that the band does not apply under 18. A missing height is carried forward from the last
+measurement (`lastHeight`), so the trend does not break on a visit where only the weight was taken.
+
+**Clinical value that follows from it:** a 5% weight loss over a window is surfaced on the patient's
+card, BSA (Mosteller) — the number chemotherapy is dosed on — is one glance away, and mean arterial
+pressure flags below 65.

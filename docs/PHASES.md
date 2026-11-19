@@ -229,6 +229,17 @@ screens and a second test suite.
   the patient portal's four tabs → a patient redirected off the dashboard → a patient refused analytics
   → another patient's bill answered with 404 — for 230 checks over real HTTP.
 
+**Delivered in milestone 9.1 — observations & growth** (after the first clinical review). The
+observation panel now asks for weight and height at every visit, computes BMI live, colours it by the
+Asian-Indian bands (overweight ≥ 23, obese ≥ 25), and charts weight, BMI and blood pressure over time.
+Children get growth velocity in kg/month and cm/year, and BMI is explicitly *not* interpreted under 18
+because the percentile curves are not in the build. `lib/clinical/vitals.ts` holds the arithmetic
+(BMI, banding, BSA, MAP, weight change, growth velocity) as pure functions shared by the panel, the
+charts and the tests; `test:clinical` grew from 21 to 59 checks and the E2E probe from 230 to 239.
+
+Deliberately not in milestone 9.1: WHO/ICMR growth percentile curves, allergy and structured history
+registers, and printable documents — they head the list in the gap analysis.
+
 Deliberately not in milestone 9: scheduled report delivery by email, saved report filters per user,
 an outbound SMS/WhatsApp/email adapter (the registry is declared, the credentials are not there),
 patient-initiated appointment requests and online payment in the portal, HL7/PACS and ABDM exchange,

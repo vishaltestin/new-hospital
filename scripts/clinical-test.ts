@@ -25,6 +25,22 @@ import {
   closeEncounterInTx,
   ensureEncounterInTx,
 } from "../lib/clinical/encounter"
+import {
+  ageAt,
+  bmi,
+  bmiBand,
+  bmiInterpretable,
+  BMI_BANDS,
+  bsaMosteller,
+  growthVelocity,
+  isPaediatric,
+  lastHeight,
+  lastWeight,
+  meanArterialPressure,
+  toVitalsPoints,
+  weightChange,
+  type VitalsPoint,
+} from "../lib/clinical/vitals"
 import { ConflictError } from "../lib/errors"
 
 const url = new URL(process.env.DATABASE_URL ?? "")
@@ -67,6 +83,77 @@ async function expectConflict(label: string, fn: () => Promise<unknown>) {
 }
 
 async function main() {
+  // ─── Vitals, BMI & growth ─────────────────────────────────────────────────
+  console.log("\n→ Vitals arithmetic (pure)")
+
+  check("BMI of 70 kg at 175 cm is 22.9", bmi(70, 175) === 22.9, String(bmi(70, 175)))
+  check("BMI is null without a weight", bmi(null, 175) === null)
+  check("BMI is null without a height", bmi(70, null) === null)
+  check("BMI refuses a zero height", bmi(70, 0) === null)
+  check("BMI accepts a Decimal-like object", bmi({ toString: () => "80" }, { toString: () => "180" }) === 24.7)
+  check("BMI of a child is still arithmetic", bmi(22, 118) === 15.8)
+
+  check("18.4 is underweight", bmiBand(18.4)?.key === "UNDERWEIGHT")
+  check("18.5 is the bottom of normal", bmiBand(18.5)?.key === "NORMAL")
+  check("22.9 is still normal", bmiBand(22.9)?.key === "NORMAL")
+  check("23 is overweight (Indian cut-off, not 25)", bmiBand(23)?.key === "OVERWEIGHT")
+  check("24.9 is still overweight", bmiBand(24.9)?.key === "OVERWEIGHT")
+  check("25 is obese", bmiBand(25)?.key === "OBESE")
+  check("a null BMI has no band", bmiBand(null) === null)
+  check("the bands cover every positive number", BMI_BANDS[BMI_BANDS.length - 1].upTo === Number.POSITIVE_INFINITY)
+
+  check("adult BMI may be interpreted", bmiInterpretable(34))
+  check("paediatric BMI is not interpreted", bmiInterpretable(9) === false)
+  check("unknown age is not reinterpreted as a child", bmiInterpretable(null))
+
+  check("BSA (Mosteller) of 70 kg / 175 cm is 1.84 m²", bsaMosteller(70, 175) === 1.84, String(bsaMosteller(70, 175)))
+  check("BSA needs both numbers", bsaMosteller(70, null) === null)
+  check("MAP of 120/80 is 93.3", meanArterialPressure(120, 80) === 93.3, String(meanArterialPressure(120, 80)))
+  check("MAP of 90/60 is 70", meanArterialPressure(90, 60) === 70)
+
+  check("ageAt counts whole years", ageAt("2000-06-15", new Date("2026-06-14T00:00:00Z")) === 25)
+  check("ageAt ticks over on the birthday", ageAt("2000-06-15", new Date("2026-06-15T00:00:00Z")) === 26)
+  check("ageAt of no date is null", ageAt(null) === null)
+  check("isPaediatric is true under 18", isPaediatric(11) && !isPaediatric(18))
+
+  const rows = [
+    { id: "a", recordedAt: new Date("2026-01-10T09:00:00Z"), weightKg: 80, heightCm: 170, systolic: 130, diastolic: 84 },
+    { id: "b", recordedAt: new Date("2026-04-10T09:00:00Z"), weightKg: 78, heightCm: 170, systolic: 126, diastolic: 80 },
+    { id: "c", recordedAt: new Date("2026-08-10T09:00:00Z"), weightKg: null, heightCm: null, systolic: 124, diastolic: 78 },
+    { id: "d", recordedAt: new Date("2026-10-10T09:00:00Z"), weightKg: 74, heightCm: 170, systolic: 122, diastolic: 78 },
+  ]
+  const points = toVitalsPoints([...rows].reverse())
+  check("points are sorted oldest first", points[0].id === "a")
+  check("every point carries its BMI", points[0].bmi === 27.7, String(points[0].bmi))
+  check("a reading with no weight carries no BMI", points[2].bmi === null)
+  check("the last weight skips a visit that did not weigh", lastWeight(points)?.value === 74)
+  check("the last height is carried forward", lastHeight(points)?.value === 170)
+
+  const change = weightChange(points, 180)
+  check("weight change is measured against the window start", change?.fromKg === 80, String(change?.fromKg))
+  check("weight change reports the loss", change?.deltaKg === -6, String(change?.deltaKg))
+  check("weight change reports the percentage", change?.percent === -7.5, String(change?.percent))
+  check("a loss over 5% is flagged by the caller", (change?.percent ?? 0) <= -5)
+  check("one reading is not a trend", weightChange(points.slice(0, 1)) === null)
+
+  const velocity = growthVelocity(
+    toVitalsPoints([
+      { id: "x", recordedAt: new Date("2025-06-01T00:00:00Z"), weightKg: 20, heightCm: 116 },
+      { id: "y", recordedAt: new Date("2026-06-01T00:00:00Z"), weightKg: 23, heightCm: 122 },
+    ])
+  )
+  check("growth velocity is kg per month", velocity?.kgPerMonth === 0.25, String(velocity?.kgPerMonth))
+  check("growth velocity is cm per year", velocity?.cmPerYear === 6, String(velocity?.cmPerYear))
+  check(
+    "growth over two weeks is not extrapolated",
+    growthVelocity(
+      toVitalsPoints([
+        { id: "x", recordedAt: new Date("2026-01-01T00:00:00Z"), weightKg: 20 },
+        { id: "y", recordedAt: new Date("2026-01-05T00:00:00Z"), weightKg: 21 },
+      ])
+    )?.kgPerMonth === null
+  )
+
   console.log("→ Bed allocation & encounters\n")
 
   const organization = await prisma.organization.findFirst()
