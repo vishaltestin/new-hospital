@@ -30,7 +30,7 @@ export async function listUsers(context: SessionContext, query: UserListQuery) {
     ]
   }
 
-  const [rows, total] = await prisma.$transaction([
+  const [rows, total] = await Promise.all([
     prisma.user.findMany({
       where,
       orderBy: { createdAt: "desc" },
@@ -43,12 +43,16 @@ export async function listUsers(context: SessionContext, query: UserListQuery) {
         phone: true,
         employeeCode: true,
         designation: true,
+        speciality: true,
         status: true,
         lastLoginAt: true,
         createdAt: true,
+        twoFactorEnabled: true,
         department: { select: { id: true, name: true } },
         roles: {
           select: {
+            scope: true,
+            departmentId: true,
             role: { select: { id: true, name: true, slug: true, color: true } },
           },
         },
@@ -168,7 +172,7 @@ export async function listAuditEntries(
     ]
   }
 
-  const [rows, total] = await prisma.$transaction([
+  const [rows, total] = await Promise.all([
     prisma.auditLog.findMany({
       where,
       orderBy: { createdAt: "desc" },
@@ -191,9 +195,13 @@ export async function listAuditEntries(
 }
 
 export async function getAuditFacets(context: SessionContext) {
-  const where = context.organizationId
-    ? { organizationId: context.organizationId }
-    : {}
+  // Facets cover the last 180 days: the audit log is the fastest-growing table
+  // and grouping all of it on every page view does not scale.
+  const since = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000)
+  const where = {
+    ...(context.organizationId ? { organizationId: context.organizationId } : {}),
+    createdAt: { gte: since },
+  }
 
   const [byAction, entities] = await Promise.all([
     prisma.auditLog.groupBy({ by: ["action"], where, _count: { _all: true } }),

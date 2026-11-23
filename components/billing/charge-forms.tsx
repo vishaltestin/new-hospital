@@ -26,8 +26,10 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { captureCharge, createInvoice } from "@/lib/actions/billing"
-import { CHARGE_SOURCE_LABELS } from "@/lib/validation/billing"
+import { CHARGE_SOURCE_LABELS, manualChargeSchema, invoiceSchema } from "@/lib/validation/billing"
 import { formatCurrency } from "@/lib/format"
+import { FieldError, FormErrorSummary } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
 
 type TariffOption = { id: string; code: string; name: string; price: number; taxRate: number }
 
@@ -47,13 +49,24 @@ export function CaptureChargeButton({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [patientId, setPatientId] = useState(patients[0]?.id ?? "")
-  const [sourceType, setSourceType] = useState<string>("SERVICE")
-  const [description, setDescription] = useState("")
-  const [quantity, setQuantity] = useState("1")
-  const [unitPrice, setUnitPrice] = useState("")
-  const [taxRate, setTaxRate] = useState("0")
-  const [tariffId, setTariffId] = useState("")
+  const fm = useZodForm(manualChargeSchema, {
+    defaultValues: {
+      patientId: patients[0]?.id ?? "",
+      sourceType: "SERVICE" as string,
+      description: "",
+      quantity: "1",
+      unitPrice: "",
+      taxRate: "0",
+      tariffId: "",
+    },
+  })
+  const [patientId, setPatientId] = useField(fm, "patientId")
+  const [sourceType, setSourceType] = useField(fm, "sourceType")
+  const [description, setDescription] = useField(fm, "description")
+  const [quantity, setQuantity] = useField(fm, "quantity")
+  const [unitPrice, setUnitPrice] = useField(fm, "unitPrice")
+  const [taxRate, setTaxRate] = useField(fm, "taxRate")
+  const [tariffId, setTariffId] = useField(fm, "tariffId")
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -85,6 +98,7 @@ export function CaptureChargeButton({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="patientId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Type</Label>
@@ -106,6 +120,7 @@ export function CaptureChargeButton({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="sourceType" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Tariff (optional)</Label>
@@ -146,6 +161,7 @@ export function CaptureChargeButton({
               onChange={(event) => setDescription(event.target.value)}
               placeholder="Attendant meal tray"
             />
+            <FieldError control={fm.control} name="description" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Quantity</Label>
@@ -154,6 +170,7 @@ export function CaptureChargeButton({
               onChange={(event) => setQuantity(event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="quantity" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Unit price</Label>
@@ -162,6 +179,7 @@ export function CaptureChargeButton({
               onChange={(event) => setUnitPrice(event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="unitPrice" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">GST %</Label>
@@ -170,15 +188,17 @@ export function CaptureChargeButton({
               onChange={(event) => setTaxRate(event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="taxRate" />
           </div>
         </div>
+        <FormErrorSummary control={fm.control} names={["tariffId"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
-            disabled={isPending || !patientId || description.trim().length < 2 || !unitPrice}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await captureCharge({
                   patientId,
@@ -190,13 +210,13 @@ export function CaptureChargeButton({
                   tariffId: tariffId || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Charge captured")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Plus />}
@@ -226,10 +246,18 @@ export function RaiseInvoiceButton({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [type, setType] = useState("OPD")
-  const [admissionId, setAdmissionId] = useState("")
-  const [encounterId, setEncounterId] = useState("")
-  const [notes, setNotes] = useState("")
+  const fm = useZodForm(invoiceSchema, {
+    defaultValues: {
+      type: "OPD",
+      admissionId: "",
+      encounterId: "",
+      notes: "",
+    },
+  })
+  const [type, setType] = useField(fm, "type")
+  const [admissionId, setAdmissionId] = useField(fm, "admissionId")
+  const [encounterId, setEncounterId] = useField(fm, "encounterId")
+  const [notes, setNotes] = useField(fm, "notes")
   const [issueNow, setIssueNow] = useState(true)
 
   return (
@@ -263,6 +291,7 @@ export function RaiseInvoiceButton({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="type" />
           </div>
           {type === "IPD" ? (
             <div className="space-y-1.5">
@@ -272,6 +301,7 @@ export function RaiseInvoiceButton({
                 onChange={(event) => setAdmissionId(event.target.value)}
                 placeholder="Link the stay"
               />
+              <FieldError control={fm.control} name="admissionId" />
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -281,6 +311,7 @@ export function RaiseInvoiceButton({
                 onChange={(event) => setEncounterId(event.target.value)}
                 placeholder="Link the consultation"
               />
+              <FieldError control={fm.control} name="encounterId" />
             </div>
           )}
           <div className="space-y-1.5">
@@ -290,6 +321,7 @@ export function RaiseInvoiceButton({
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
             />
+            <FieldError control={fm.control} name="notes" />
           </div>
           <label className="flex items-center gap-2 text-xs">
             <input
@@ -306,7 +338,7 @@ export function RaiseInvoiceButton({
           </Button>
           <Button
             disabled={isPending || chargeIds.length === 0}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const created = await createInvoice({
                   patientId,
@@ -318,7 +350,7 @@ export function RaiseInvoiceButton({
                   issueNow,
                 })
                 if (!created.ok) {
-                  toast.error(created.error)
+                  if (!applyServerErrors(fm, created)) toast.error(created.error)
                   return
                 }
                 toast.success(created.message ?? "Invoice raised")
@@ -328,7 +360,7 @@ export function RaiseInvoiceButton({
                 } else {
                   router.refresh()
                 }
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Wallet />}

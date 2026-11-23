@@ -4,7 +4,6 @@ import { notFound } from "next/navigation"
 import {
   BedDouble,
   CalendarDays,
-  FileText,
   FlaskConical,
   Ruler,
   IdCard,
@@ -14,6 +13,7 @@ import {
   Pill,
   ShieldAlert,
   Stethoscope,
+  UserPen,
 } from "lucide-react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -26,6 +26,7 @@ import { BmiLegend, VitalsTrend } from "@/components/emr/vitals-trend"
 import { toVitalsPoints } from "@/lib/clinical/vitals"
 import { Separator } from "@/components/ui/separator"
 import { PageHeader } from "@/components/page-header"
+import { ArchivePatientButton } from "@/components/patients/patient-record-actions"
 import { StatusBadge } from "@/components/clinical/labels"
 import { AppointmentStatusBadge } from "@/components/clinical/status-badges"
 import { requirePermission } from "@/lib/rbac/guard"
@@ -138,14 +139,18 @@ export default async function PatientDetailPage({
         ]}
         actions={
           <>
-            {canUpdate ? (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled
-                title="Editing arrives with Phase 1"
-              >
-                <FileText /> Edit record
+            {context.can("patient:delete") ? (
+              <ArchivePatientButton
+                patientId={patient.id}
+                patientName={`${patient.firstName} ${patient.lastName}`}
+                archived={Boolean(patient.deletedAt)}
+              />
+            ) : null}
+            {canUpdate && !patient.deletedAt ? (
+              <Button size="sm" variant="outline" asChild>
+                <Link href={`/patients/${patient.id}/edit`}>
+                  <UserPen /> Edit record
+                </Link>
               </Button>
             ) : null}
             <Button size="sm" variant="outline" asChild>
@@ -154,6 +159,16 @@ export default async function PatientDetailPage({
           </>
         }
       />
+
+      {patient.deletedAt ? (
+        <div className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
+          <ShieldAlert className="size-4 shrink-0" />
+          <p>
+            This record was archived on {formatDate(patient.deletedAt)}. It is read-only and hidden
+            from lists and booking until restored.
+          </p>
+        </div>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Identity card */}
@@ -319,7 +334,9 @@ export default async function PatientDetailPage({
               <CardTitle className="flex items-center gap-1.5 text-sm font-medium">
                 <Stethoscope className="size-3.5" /> Clinical snapshot
               </CardTitle>
-              {context.can("ipd:admit") ? (
+              {context.can("ipd:admit") &&
+              !patient.deletedAt &&
+              !clinical.activeAdmission ? (
                 <Button asChild size="xs" variant="outline">
                   <Link href={`/ipd/new?patientId=${patient.id}`}>
                     <BedDouble /> Admit
@@ -360,7 +377,7 @@ export default async function PatientDetailPage({
 
               <div className="grid gap-2 sm:grid-cols-2">
                 <div>
-                  <p className="mb-1 font-medium text-muted-foreground uppercase">
+                  <p className="mb-1 font-medium text-muted-foreground">
                     Active diagnoses
                   </p>
                   {clinical.activeDiagnoses.length === 0 ? (
@@ -382,7 +399,7 @@ export default async function PatientDetailPage({
                 </div>
 
                 <div>
-                  <p className="mb-1 font-medium text-muted-foreground uppercase">
+                  <p className="mb-1 font-medium text-muted-foreground">
                     Latest observations
                   </p>
                   {clinical.latestVitals ? (
@@ -420,7 +437,7 @@ export default async function PatientDetailPage({
 
               {clinical.recentEncounters.length > 0 ? (
                 <div>
-                  <p className="mb-1 font-medium text-muted-foreground uppercase">
+                  <p className="mb-1 font-medium text-muted-foreground">
                     Recent encounters
                   </p>
                   <div className="space-y-1">
@@ -585,7 +602,11 @@ export default async function PatientDetailPage({
           ) : null}
 
           {context.can("billing:read") ? (
-            <PatientAccountCard context={context} patientId={patient.id} />
+            <PatientAccountCard
+              context={context}
+              patientId={patient.id}
+              patientName={`${patient.firstName} ${patient.lastName}`}
+            />
           ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -611,7 +632,7 @@ export default async function PatientDetailPage({
 
                 {visits.upcoming.length > 0 ? (
                   <div className="space-y-1.5">
-                    <p className="text-[11px] font-medium text-muted-foreground uppercase">
+                    <p className="text-[11px] font-medium text-muted-foreground">
                       Upcoming
                     </p>
                     {visits.upcoming.map((visit) => (
@@ -636,13 +657,13 @@ export default async function PatientDetailPage({
 
                 {visits.past.length > 0 ? (
                   <div className="space-y-1.5">
-                    <p className="text-[11px] font-medium text-muted-foreground uppercase">
+                    <p className="text-[11px] font-medium text-muted-foreground">
                       Recent
                     </p>
                     {visits.past.map((visit) => (
                       <div
                         key={visit.id}
-                        className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1 text-xs"
+                        className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-xs"
                       >
                         <Link
                           href={`/appointments/${visit.id}`}

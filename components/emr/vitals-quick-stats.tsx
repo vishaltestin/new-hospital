@@ -137,7 +137,7 @@ function Stat({
 }) {
   return (
     <div className="min-w-28 rounded-md border bg-card px-2.5 py-1.5">
-      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
       <p
         className={cn(
           "text-sm font-semibold tabular-nums",

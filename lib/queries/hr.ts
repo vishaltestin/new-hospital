@@ -344,6 +344,7 @@ export async function listLeaveRequests(
           id: true,
           code: true,
           designation: true,
+          userId: true,
           user: { select: { name: true } },
           department: { select: { name: true } },
         },

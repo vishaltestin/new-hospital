@@ -29,6 +29,7 @@ import {
 import { gcsTotal, gcsSeverity, earlyWarningScore, needsEscalation } from "@/lib/criticalcare/rules"
 import { createCharge } from "@/lib/billing/charges"
 import { assignBed, markBedForCleaning } from "@/lib/ipd/beds"
+import { withTx } from "@/lib/db/tx"
 
 function revalidateIcu(input: { stayId?: string; admissionId?: string; patientId?: string }) {
   revalidatePath("/icu")
@@ -98,7 +99,7 @@ export const startCriticalCare = protectedAction<
     }
   }
 
-  const stay = await prisma.$transaction(async (tx) => {
+  const stay = await withTx(async (tx) => {
     const created = await tx.criticalCareStay.create({
       data: {
         organizationId: admission.organizationId,
@@ -232,7 +233,7 @@ export const endCriticalCare = protectedAction<unknown, { id: string; nights: nu
       Math.ceil((endedAt.getTime() - stay.startedAt.getTime()) / DAY_MS)
     )
 
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.criticalCareStay.update({
         where: { id: stay.id },
         data: { endedAt },

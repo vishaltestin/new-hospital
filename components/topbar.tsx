@@ -7,6 +7,7 @@ import {
   ChevronDown,
   LogOut,
   Moon,
+  Search,
   Settings,
   Sun,
   UserRound,
@@ -30,6 +31,7 @@ import { NotificationBell, type BellItem } from "@/components/notifications/noti
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
 import { logoutAction } from "@/lib/actions/auth"
+import { broadcastSignOut } from "@/components/auth/idle-logout"
 import { initials } from "@/lib/format"
 
 export interface TopbarUser {
@@ -38,6 +40,7 @@ export interface TopbarUser {
   designation: string | null
   employeeCode: string | null
   roles: { name: string; color: string }[]
+  canManageSettings?: boolean
 }
 
 export interface TopbarNotifications {
@@ -63,6 +66,7 @@ export function Topbar({
         toast.error(result.error)
         return
       }
+      broadcastSignOut()
       toast.success("Signed out")
       router.replace("/login")
       router.refresh()
@@ -70,91 +74,104 @@ export function Topbar({
   }
 
   return (
-    <header className="sticky top-0 z-20 flex h-13 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur">
-      <SidebarTrigger />
+    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-card px-3 lg:px-5">
+      <SidebarTrigger className="text-muted-foreground" />
       <Separator orientation="vertical" className="mx-1 h-5" />
 
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-xs text-muted-foreground">
-          {[user.designation, user.employeeCode].filter(Boolean).join(" · ") ||
-            "Hospital team member"}
-        </p>
-      </div>
-
-      <div className="hidden items-center gap-1 md:flex">
-        {user.roles.slice(0, 2).map((role) => (
-          <Badge
-            key={role.name}
-            variant="secondary"
-            className="text-[11px] font-normal"
-          >
-            {role.name}
-          </Badge>
-        ))}
-        {user.roles.length > 2 ? (
-          <Badge variant="outline" className="text-[11px] font-normal">
-            +{user.roles.length - 2}
-          </Badge>
-        ) : null}
-      </div>
-
-      {notifications ? (
-        <NotificationBell unread={notifications.unread} items={notifications.items} />
-      ) : null}
-
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Toggle theme"
-        onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+      <button
+        type="button"
+        onClick={() => window.dispatchEvent(new CustomEvent("df:open-command"))}
+        className="group flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md border bg-muted/60 px-3 text-left text-sm text-muted-foreground transition-colors hover:border-input hover:bg-card hover:text-foreground sm:max-w-sm"
+        aria-label="Search patients and modules"
       >
-        {resolvedTheme === "dark" ? <Sun /> : <Moon />}
-      </Button>
+        <Search className="size-4 shrink-0 opacity-70" />
+        <span className="truncate">Search patients, UHID, modules…</span>
+        <kbd className="ml-auto hidden rounded border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground sm:inline">
+          ⌘K
+        </kbd>
+      </button>
 
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className="gap-2 pl-1">
-            <Avatar className="size-6">
-              <AvatarFallback className="text-[10px]">
-                {initials(user.name)}
-              </AvatarFallback>
-            </Avatar>
-            <span className="hidden max-w-32 truncate text-sm sm:inline">
-              {user.name}
-            </span>
-            <ChevronDown className="size-3.5 opacity-60" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-60">
-          <DropdownMenuLabel className="space-y-0.5">
-            <p className="text-sm font-medium">{user.name}</p>
-            <p className="truncate text-xs font-normal text-muted-foreground">
-              {user.email}
-            </p>
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem asChild>
-              <Link href="/profile">
-                <UserRound /> My profile
-              </Link>
+      <div className="ml-auto flex items-center gap-1">
+        {notifications ? (
+          <NotificationBell unread={notifications.unread} items={notifications.items} />
+        ) : null}
+
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Toggle theme"
+          className="text-muted-foreground"
+          onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+        >
+          {resolvedTheme === "dark" ? <Sun /> : <Moon />}
+        </Button>
+
+        <Separator orientation="vertical" className="mx-1 hidden h-6 sm:block" />
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" className="h-10 gap-2.5 px-1.5 sm:pr-2.5">
+              <Avatar className="size-8">
+                <AvatarFallback className="bg-brand-soft text-[11px] font-semibold text-primary">
+                  {initials(user.name)}
+                </AvatarFallback>
+              </Avatar>
+              <span className="hidden min-w-0 flex-col items-start leading-tight md:flex">
+                <span className="max-w-40 truncate text-[0.82rem] font-medium">
+                  {user.name}
+                </span>
+                <span className="max-w-40 truncate text-[0.7rem] font-normal text-muted-foreground">
+                  {user.roles[0]?.name ?? user.designation ?? "Team member"}
+                </span>
+              </span>
+              <ChevronDown className="hidden size-3.5 opacity-50 md:block" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuLabel className="space-y-1 py-2">
+              <p className="text-sm font-medium">{user.name}</p>
+              <p className="truncate text-xs font-normal text-muted-foreground">
+                {user.email}
+              </p>
+              {[user.designation, user.employeeCode].filter(Boolean).length > 0 ? (
+                <p className="truncate text-xs font-normal text-muted-foreground">
+                  {[user.designation, user.employeeCode].filter(Boolean).join(" · ")}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-1 pt-1">
+                {user.roles.slice(0, 3).map((role) => (
+                  <Badge key={role.name} variant="secondary" className="text-[10px] font-normal">
+                    {role.name}
+                  </Badge>
+                ))}
+              </div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem asChild>
+                <Link href="/profile">
+                  <UserRound /> My profile &amp; security
+                </Link>
+              </DropdownMenuItem>
+              {user.canManageSettings ? (
+                <DropdownMenuItem asChild>
+                  <Link href="/admin/settings">
+                    <Settings /> Hospital settings
+                  </Link>
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={isPending}
+              onClick={handleSignOut}
+            >
+              <LogOut /> {isPending ? "Signing out…" : "Sign out"}
             </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/admin/settings">
-                <Settings /> Settings
-              </Link>
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={isPending}
-            onClick={handleSignOut}
-          >
-            <LogOut /> {isPending ? "Signing out…" : "Sign out"}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </header>
   )
 }

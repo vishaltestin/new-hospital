@@ -6,6 +6,7 @@ import { protectedAction } from "@/lib/rbac/guard"
 import { prisma } from "@/lib/prisma"
 import { actionError, actionOk, fromZodError } from "@/lib/result"
 import { getDoctorDayAvailability } from "@/lib/scheduling/availability"
+import { patientSearchWhere } from "@/lib/search/patients"
 import {
   bookAppointmentInTx,
   expandRecurrenceDates,
@@ -51,16 +52,7 @@ export const searchPatientsForBooking = protectedAction<
   if (term.length < 2) return actionOk([])
 
   const rows = await prisma.patient.findMany({
-    where: {
-      organizationId: context.organizationId ?? "",
-      deletedAt: null,
-      OR: [
-        { mrn: { contains: term } },
-        { firstName: { contains: term } },
-        { lastName: { contains: term } },
-        { phone: { contains: term } },
-      ],
-    },
+    where: patientSearchWhere(context.organizationId ?? "", term),
     orderBy: { registeredAt: "desc" },
     take: 8,
     select: {

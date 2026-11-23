@@ -25,12 +25,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { dischargePatient, transferBed } from "@/lib/actions/ipd"
-import {
-  DISCHARGE_TYPES,
-  DISCHARGE_TYPE_LABELS,
-} from "@/lib/validation/clinical"
+import { DISCHARGE_TYPES, DISCHARGE_TYPE_LABELS, dischargePatientSchema } from "@/lib/validation/clinical"
 import { cn } from "@/lib/utils"
 import type { AllocatableWard } from "@/components/ipd/admit-form"
+import { FieldError } from "@/components/forms/field-error"
+import { useField, useZodForm } from "@/lib/forms/use-zod-form"
 
 export function AdmissionActions({
   admissionId,
@@ -56,11 +55,16 @@ export function AdmissionActions({
   const [bedId, setBedId] = useState("")
   const [transferReason, setTransferReason] = useState("")
 
-  const [dischargeType, setDischargeType] = useState<
-    "ROUTINE" | "LAMA" | "TRANSFER_OUT" | "DEATH" | "ABSCONDED"
-  >("ROUTINE")
-  const [summary, setSummary] = useState("")
-  const [followUp, setFollowUp] = useState("")
+  const fm = useZodForm(dischargePatientSchema, {
+    defaultValues: {
+      dischargeType: "ROUTINE" as "ROUTINE" | "LAMA" | "TRANSFER_OUT" | "DEATH" | "ABSCONDED",
+      dischargeSummary: "",
+      followUpDateISO: "",
+    },
+  })
+  const [dischargeType, setDischargeType] = useField(fm, "dischargeType")
+  const [summary, setSummary] = useField(fm, "dischargeSummary")
+  const [followUp, setFollowUp] = useField(fm, "followUpDateISO")
 
   const ward = wards.find((entry) => entry.id === wardId)
   const admitted = status === "ADMITTED"
@@ -225,6 +229,7 @@ export function AdmissionActions({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="dischargeType" />
             </div>
 
             <div className="space-y-2">
@@ -236,6 +241,7 @@ export function AdmissionActions({
                 placeholder="Diagnosis, hospital course, treatment given, condition at discharge, medication and follow-up advice."
                 className="text-xs"
               />
+              <FieldError control={fm.control} name="dischargeSummary" />
             </div>
 
             <div className="space-y-2">
@@ -245,6 +251,7 @@ export function AdmissionActions({
                 value={followUp}
                 onChange={(event) => setFollowUp(event.target.value)}
               />
+              <FieldError control={fm.control} name="followUpDateISO" />
             </div>
           </div>
 
@@ -253,8 +260,8 @@ export function AdmissionActions({
               Cancel
             </Button>
             <Button
-              disabled={isPending || summary.trim().length < 20}
-              onClick={() =>
+              disabled={isPending}
+              onClick={fm.handleSubmit(() =>
                 run(
                   () =>
                     dischargePatient({
@@ -264,7 +271,7 @@ export function AdmissionActions({
                       followUpDateISO: followUp,
                     }),
                   () => setDischargeOpen(false)
-                )
+                ))
               }
             >
               {isPending ? <Loader2 className="animate-spin" /> : <LogOut />}

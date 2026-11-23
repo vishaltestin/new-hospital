@@ -1,10 +1,11 @@
 import type { Metadata } from "next"
 import { Users } from "lucide-react"
 
-import { DataTable, TableFilter } from "@/components/data-table"
+import { TableFilter } from "@/components/data-table"
+import { UsersTable } from "@/components/admin/users-table"
 import { PageHeader } from "@/components/page-header"
 import { InviteUserDialog } from "@/components/admin/invite-user-dialog"
-import { userColumns, type UserRow } from "@/components/admin/user-columns"
+import type { UserRow } from "@/components/admin/user-columns"
 import { requirePermission } from "@/lib/rbac/guard"
 import { listDepartments, listRoles, listUsers } from "@/lib/queries/admin"
 
@@ -65,14 +66,27 @@ export default async function UsersPage({
         }
       />
 
-      <DataTable<UserRow>
-        columns={userColumns}
-        data={result.rows as UserRow[]}
+      <UsersTable
+        rows={result.rows as UserRow[]}
         total={result.total}
         page={result.page}
         pageSize={result.pageSize}
         pageCount={result.pageCount}
-        searchPlaceholder="Search by name, email or employee code…"
+        options={{
+          roles: roles.map((role) => ({
+            id: role.id,
+            name: role.name,
+            description: role.description,
+          })),
+          departments: departments.map((department) => ({
+            id: department.id,
+            name: department.name,
+          })),
+          currentUserId: context.userId,
+          canUpdate: context.can("user:update"),
+          canAssign: context.can("role:assign"),
+          canReset: context.can("user:reset"),
+        }}
         filterSlot={
           <>
             <TableFilter

@@ -7,14 +7,6 @@ import { PageHeader } from "@/components/page-header"
 import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { EmployeeDialog, SalaryStructureDialog } from "@/components/hr/hr-forms"
 import {
   EmployeeStatusBadge,
@@ -32,11 +24,16 @@ import {
 } from "@/lib/queries/hr"
 import { formatCurrency, formatDate, titleCase } from "@/lib/format"
 import { formatMinutes } from "@/lib/time/zone"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Staff record" }
 export const dynamic = "force-dynamic"
 
-export default async function EmployeePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EmployeePage({
+  params,
+}: {
+  params: Promise<{ id: string }>
+}) {
   const context = await requirePermission("hr:read", { nextPath: "/hr" })
   const { id } = await params
 
@@ -59,7 +56,8 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
     .filter((line) => line.kind === "DEDUCTION")
     .reduce((total, line) => total + Number(line.amount), 0)
 
-  const isoDate = (value: Date | null) => (value ? value.toISOString().slice(0, 10) : null)
+  const isoDate = (value: Date | null) =>
+    value ? value.toISOString().slice(0, 10) : null
 
   return (
     <div className="space-y-4">
@@ -89,7 +87,12 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
                 }))}
                 logins={
                   employee.user
-                    ? [{ id: employee.user.id, label: `${employee.user.name} (${employee.user.email})` }]
+                    ? [
+                        {
+                          id: employee.user.id,
+                          label: `${employee.user.name} (${employee.user.email})`,
+                        },
+                      ]
                     : []
                 }
                 managers={[]}
@@ -149,7 +152,11 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
           label="Monthly gross"
           value={structure ? formatCurrency(gross) : "Not priced"}
           icon={Banknote}
-          hint={structure ? `Effective ${formatDate(structure.effectiveFrom)}` : "Add a salary structure"}
+          hint={
+            structure
+              ? `Effective ${formatDate(structure.effectiveFrom)}`
+              : "Add a salary structure"
+          }
         />
         <StatCard
           label="Structure deductions"
@@ -161,7 +168,11 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
           label="Joined"
           value={formatDate(employee.dateOfJoining)}
           icon={CalendarDays}
-          hint={employee.probationEndsAt ? `Probation ends ${formatDate(employee.probationEndsAt)}` : "No probation on record"}
+          hint={
+            employee.probationEndsAt
+              ? `Probation ends ${formatDate(employee.probationEndsAt)}`
+              : "No probation on record"
+          }
         />
         <StatCard
           label="Overtime"
@@ -185,9 +196,15 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
             </Row>
             <Row label="Grade">{employee.grade ?? "—"}</Row>
             <Row label="Reports to">{employee.reportingTo?.name ?? "—"}</Row>
-            <Row label="Default shift">{employee.defaultShift?.name ?? "—"}</Row>
-            <Row label="Login">{employee.user?.email ?? "No login attached"}</Row>
-            <Row label="Qualification">{employee.highestQualification ?? "—"}</Row>
+            <Row label="Default shift">
+              {employee.defaultShift?.name ?? "—"}
+            </Row>
+            <Row label="Login">
+              {employee.user?.email ?? "No login attached"}
+            </Row>
+            <Row label="Qualification">
+              {employee.highestQualification ?? "—"}
+            </Row>
             <Row label="Registration">{employee.registrationNo ?? "—"}</Row>
           </CardContent>
         </Card>
@@ -223,7 +240,10 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
               </p>
             ) : (
               balances.map((balance) => (
-                <div key={balance.id} className="flex items-center justify-between text-sm">
+                <div
+                  key={balance.id}
+                  className="flex items-center justify-between text-sm"
+                >
                   <span>{balance.leaveType.name}</span>
                   <span className="font-medium">
                     {balance.available} /{" "}
@@ -249,36 +269,33 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
           </CardHeader>
           <CardContent className="px-0">
             {structure ? (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Component</TableHead>
-                    <TableHead>Kind</TableHead>
-                    <TableHead className="text-right">Monthly</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {structure.lines.map((line) => (
-                    <TableRow key={line.id}>
-                      <TableCell className="text-sm">
+              <DataGrid
+                bare
+                columns={[
+                  { id: "component", header: "Component" },
+                  { id: "kind", header: "Kind" },
+                  { id: "monthly", header: "Monthly", align: "right" },
+                ]}
+                rows={structure.lines.map((line) => ({
+                  id: String(line.id),
+                  cells: {
+                    component: (
+                      <>
                         {line.name}
                         <span className="ml-1 font-mono text-[10px] text-muted-foreground">
                           {line.code}
                         </span>
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {titleCase(line.kind)}
-                      </TableCell>
-                      <TableCell className="text-right text-sm">
-                        {formatCurrency(Number(line.amount))}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                      </>
+                    ),
+                    kind: <>{titleCase(line.kind)}</>,
+                    monthly: <>{formatCurrency(Number(line.amount))}</>,
+                  },
+                }))}
+              />
             ) : (
               <p className="px-4 pb-4 text-sm text-muted-foreground">
-                No structure yet — payroll will skip this employee until one exists.
+                No structure yet — payroll will skip this employee until one
+                exists.
               </p>
             )}
           </CardContent>
@@ -290,42 +307,49 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
           </CardHeader>
           <CardContent className="px-0">
             {employee.payslips.length === 0 ? (
-              <p className="px-4 pb-4 text-sm text-muted-foreground">No payslips yet.</p>
+              <p className="px-4 pb-4 text-sm text-muted-foreground">
+                No payslips yet.
+              </p>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Payslip</TableHead>
-                    <TableHead>Month</TableHead>
-                    <TableHead className="text-right">Net</TableHead>
-                    <TableHead>Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {employee.payslips.map((payslip) => (
-                    <TableRow key={payslip.id}>
-                      <TableCell className="font-mono text-xs">
-                        <Link href={`/payroll/${payslip.run.id}`} className="hover:underline">
+              <DataGrid
+                bare
+                columns={[
+                  { id: "payslip", header: "Payslip" },
+                  { id: "month", header: "Month" },
+                  { id: "net", header: "Net", align: "right" },
+                  { id: "status", header: "Status" },
+                ]}
+                rows={employee.payslips.map((payslip) => ({
+                  id: String(payslip.id),
+                  cells: {
+                    payslip: (
+                      <>
+                        <Link
+                          href={`/payroll/${payslip.run.id}`}
+                          className="hover:underline"
+                        >
                           {payslip.payslipNo}
                         </Link>
-                      </TableCell>
-                      <TableCell className="text-sm">
+                      </>
+                    ),
+                    month: (
+                      <>
                         {payslip.run.periodStart.toLocaleDateString("en-IN", {
                           month: "short",
                           year: "numeric",
                           timeZone: "UTC",
                         })}
-                      </TableCell>
-                      <TableCell className="text-right text-sm">
-                        {formatCurrency(Number(payslip.netPay))}
-                      </TableCell>
-                      <TableCell>
+                      </>
+                    ),
+                    net: <>{formatCurrency(Number(payslip.netPay))}</>,
+                    status: (
+                      <>
                         <PayslipStatusBadge status={payslip.status} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                      </>
+                    ),
+                  },
+                }))}
+              />
             )}
           </CardContent>
         </Card>
@@ -337,34 +361,36 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
         </CardHeader>
         <CardContent className="px-0">
           {employee.leaveRequests.length === 0 ? (
-            <p className="px-4 pb-4 text-sm text-muted-foreground">No leave applied for.</p>
+            <p className="px-4 pb-4 text-sm text-muted-foreground">
+              No leave applied for.
+            </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Request</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>From</TableHead>
-                  <TableHead>To</TableHead>
-                  <TableHead className="text-right">Days</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {employee.leaveRequests.map((request) => (
-                  <TableRow key={request.id}>
-                    <TableCell className="font-mono text-xs">{request.requestNo}</TableCell>
-                    <TableCell className="text-sm">{request.leaveType.name}</TableCell>
-                    <TableCell className="text-sm">{formatDate(request.fromDate)}</TableCell>
-                    <TableCell className="text-sm">{formatDate(request.toDate)}</TableCell>
-                    <TableCell className="text-right text-sm">{Number(request.days)}</TableCell>
-                    <TableCell>
+            <DataGrid
+              bare
+              columns={[
+                { id: "request", header: "Request" },
+                { id: "type", header: "Type" },
+                { id: "from", header: "From" },
+                { id: "to", header: "To" },
+                { id: "days", header: "Days", align: "right" },
+                { id: "status", header: "Status" },
+              ]}
+              rows={employee.leaveRequests.map((request) => ({
+                id: String(request.id),
+                cells: {
+                  request: <>{request.requestNo}</>,
+                  type: <>{request.leaveType.name}</>,
+                  from: <>{formatDate(request.fromDate)}</>,
+                  to: <>{formatDate(request.toDate)}</>,
+                  days: <>{Number(request.days)}</>,
+                  status: (
+                    <>
                       <LeaveStatusBadge status={request.status} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                    </>
+                  ),
+                },
+              }))}
+            />
           )}
         </CardContent>
       </Card>
@@ -372,7 +398,13 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
   )
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({
+  label,
+  children,
+}: {
+  label: string
+  children: React.ReactNode
+}) {
   return (
     <div className="flex items-center justify-between gap-2">
       <span className="text-muted-foreground">{label}</span>

@@ -9,6 +9,7 @@ import {
   occupancyRate,
   percentage,
   percentile90,
+  round2,
   sum,
   topN,
   withShare,
@@ -87,37 +88,31 @@ export async function getKpiCards(context: SessionContext) {
 
 export async function getRevenueSeries(context: SessionContext, months = 6) {
   const buckets = monthBuckets(new Date(), months)
-  const [charges, payments] = await Promise.all([
-    prisma.serviceCharge.findMany({
-      where: {
-        ...facilityScope(context),
-        status: { not: "CANCELLED" },
-        createdAt: { gte: buckets[0].start },
-      },
-      select: { createdAt: true, netAmount: true },
-    }),
-    prisma.payment.findMany({
-      where: { ...facilityScope(context), receivedAt: { gte: buckets[0].start } },
-      select: { receivedAt: true, amount: true },
-    }),
-  ])
-
-  const billed = bucketSeries(
-    charges.map((row) => ({ at: row.createdAt, amount: num(row.netAmount) })),
-    buckets,
-    (row) => row.amount
+  // One SUM per month in the database — never pull months of rows into memory.
+  const series = await Promise.all(
+    buckets.map(async (bucket) => {
+      const [billed, collected] = await Promise.all([
+        prisma.serviceCharge.aggregate({
+          where: {
+            ...facilityScope(context),
+            status: { not: "CANCELLED" },
+            createdAt: { gte: bucket.start, lt: bucket.end },
+          },
+          _sum: { netAmount: true },
+        }),
+        prisma.payment.aggregate({
+          where: { ...facilityScope(context), receivedAt: { gte: bucket.start, lt: bucket.end } },
+          _sum: { amount: true },
+        }),
+      ])
+      return {
+        label: bucket.label,
+        billed: round2(num(billed._sum.netAmount)),
+        collected: round2(num(collected._sum.amount)),
+      }
+    })
   )
-  const collected = bucketSeries(
-    payments.map((row) => ({ at: row.receivedAt, amount: num(row.amount) })),
-    buckets,
-    (row) => row.amount
-  )
-
-  return billed.map((row, index) => ({
-    label: row.label,
-    billed: row.value,
-    collected: collected[index]?.value ?? 0,
-  }))
+  return series
 }
 
 export async function getRevenueByDepartment(context: SessionContext, months = 6) {
@@ -271,15 +266,15 @@ export async function getTurnaround(context: SessionContext) {
 // ─── Money owed, stock and payroll ──────────────────────────────────────────
 
 export async function getPayerMix(context: SessionContext) {
-  const invoices = await prisma.invoice.findMany({
+  const totals = await prisma.invoice.aggregate({
     where: { ...facilityScope(context), status: { not: "CANCELLED" } },
-    select: { totalAmount: true, paidAmount: true, insuranceAmount: true, balanceAmount: true },
+    _sum: { totalAmount: true, paidAmount: true, insuranceAmount: true, balanceAmount: true },
   })
 
-  const billed = sum(invoices.map((row) => num(row.totalAmount)))
-  const patientPaid = sum(invoices.map((row) => num(row.paidAmount)))
-  const insured = sum(invoices.map((row) => num(row.insuranceAmount)))
-  const outstanding = sum(invoices.map((row) => num(row.balanceAmount)))
+  const billed = num(totals._sum.totalAmount)
+  const patientPaid = num(totals._sum.paidAmount)
+  const insured = num(totals._sum.insuranceAmount)
+  const outstanding = num(totals._sum.balanceAmount)
 
   return [
     { name: "Patient paid", value: patientPaid, share: percentage(patientPaid, billed || 1) },

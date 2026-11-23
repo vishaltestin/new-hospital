@@ -7,6 +7,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { PageHeader } from "@/components/page-header"
 import { ChangePasswordForm } from "@/components/auth/change-password-form"
+import { MyLeaveCard } from "@/components/hr/my-leave-card"
+import { TwoFactorCard } from "@/components/auth/two-factor-card"
+import { parseRecoveryHashes } from "@/lib/auth/two-factor"
+import { prisma } from "@/lib/prisma"
 import { requireSession } from "@/lib/rbac/guard"
 import { PERMISSION_CATALOGUE } from "@/lib/rbac/permissions"
 import { formatDateTime, initials } from "@/lib/format"
@@ -16,6 +20,11 @@ export const dynamic = "force-dynamic"
 
 export default async function ProfilePage() {
   const context = await requireSession("/profile")
+
+  const security = await prisma.user.findUnique({
+    where: { id: context.userId },
+    select: { twoFactorEnabled: true, twoFactorEnabledAt: true, twoFactorRecoveryCodes: true },
+  })
 
   const granted = PERMISSION_CATALOGUE.filter((permission) =>
     context.permissions.includes(permission.key)
@@ -123,7 +132,7 @@ export default async function ProfilePage() {
             ) : (
               Object.entries(byGroup).map(([group, permissions]) => (
                 <div key={group} className="space-y-1.5">
-                  <p className="text-[11px] font-medium tracking-wide uppercase">
+                  <p className="text-[11px] font-medium">
                     {group}
                   </p>
                   <div className="flex flex-wrap gap-1">
@@ -144,6 +153,9 @@ export default async function ProfilePage() {
         </Card>
       </div>
 
+      <MyLeaveCard context={context} />
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
       <Card className="max-w-xl">
         <CardHeader className="pb-2">
           <CardTitle className="flex items-center gap-1.5 text-sm font-medium">
@@ -157,6 +169,14 @@ export default async function ProfilePage() {
           <ChangePasswordForm />
         </CardContent>
       </Card>
+
+      <TwoFactorCard
+        enabled={security?.twoFactorEnabled ?? false}
+        enabledAt={security?.twoFactorEnabledAt?.toISOString() ?? null}
+        recoveryLeft={parseRecoveryHashes(security?.twoFactorRecoveryCodes ?? null).length}
+        email={context.email ?? ""}
+      />
+      </div>
     </div>
   )
 }

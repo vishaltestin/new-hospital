@@ -47,8 +47,10 @@ import {
   requestRefund,
   voidInvoice,
 } from "@/lib/actions/billing"
-import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/validation/billing"
+import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, paymentSchema, discountSchema, applyAdvanceSchema, invoiceLineSchema, voidInvoiceSchema, refundSchema, claimSchema } from "@/lib/validation/billing"
 import { formatCurrency } from "@/lib/format"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
 
 type Money = (value: number) => string
 
@@ -68,10 +70,18 @@ export function RecordPaymentButton({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [amount, setAmount] = useState(balance > 0 ? balance.toFixed(2) : "")
-  const [method, setMethod] = useState("CASH")
-  const [reference, setReference] = useState("")
-  const [notes, setNotes] = useState("")
+  const fm = useZodForm(paymentSchema, {
+    defaultValues: {
+      amount: balance > 0 ? balance.toFixed(2) : "",
+      method: "CASH",
+      reference: "",
+      notes: "",
+    },
+  })
+  const [amount, setAmount] = useField(fm, "amount")
+  const [method, setMethod] = useField(fm, "method")
+  const [reference, setReference] = useField(fm, "reference")
+  const [notes, setNotes] = useField(fm, "notes")
 
   const money: Money = (value) => formatCurrency(value, { currency, locale })
 
@@ -98,6 +108,7 @@ export function RecordPaymentButton({
               onChange={(event) => setAmount(event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="amount" />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -116,6 +127,7 @@ export function RecordPaymentButton({
                   )}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="method" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Reference</Label>
@@ -124,6 +136,7 @@ export function RecordPaymentButton({
                 onChange={(event) => setReference(event.target.value)}
                 placeholder="UPI ref / cheque no."
               />
+              <FieldError control={fm.control} name="reference" />
             </div>
           </div>
           <div className="space-y-1.5">
@@ -134,6 +147,7 @@ export function RecordPaymentButton({
               onChange={(event) => setNotes(event.target.value)}
               placeholder="Paid at the discharge counter"
             />
+            <FieldError control={fm.control} name="notes" />
           </div>
         </div>
         <DialogFooter>
@@ -141,8 +155,8 @@ export function RecordPaymentButton({
             Cancel
           </Button>
           <Button
-            disabled={isPending || !amount || Number(amount) <= 0}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await recordPayment({
                   invoiceId,
@@ -152,13 +166,13 @@ export function RecordPaymentButton({
                   notes: notes || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Payment recorded")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <CreditCard />}
@@ -190,9 +204,16 @@ export function ApplyDiscountButton({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [type, setType] = useState("PERCENT")
-  const [value, setValue] = useState("5")
-  const [reason, setReason] = useState("")
+  const fm = useZodForm(discountSchema, {
+    defaultValues: {
+      type: "PERCENT",
+      value: "5",
+      reason: "",
+    },
+  })
+  const [type, setType] = useField(fm, "type")
+  const [value, setValue] = useField(fm, "value")
+  const [reason, setReason] = useField(fm, "reason")
 
   const amount =
     type === "PERCENT" ? (gross * Math.min(Number(value) || 0, 100)) / 100 : Number(value) || 0
@@ -227,6 +248,7 @@ export function ApplyDiscountButton({
                   <SelectItem value="NONE">Remove discount</SelectItem>
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="type" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Value</Label>
@@ -236,6 +258,7 @@ export function ApplyDiscountButton({
                 inputMode="decimal"
                 disabled={type === "NONE"}
               />
+              <FieldError control={fm.control} name="value" />
             </div>
           </div>
           <p className="text-muted-foreground text-xs">
@@ -258,6 +281,7 @@ export function ApplyDiscountButton({
               onChange={(event) => setReason(event.target.value)}
               placeholder="Staff concession / package adjustment"
             />
+            <FieldError control={fm.control} name="reason" />
           </div>
         </div>
         <DialogFooter>
@@ -265,8 +289,8 @@ export function ApplyDiscountButton({
             Cancel
           </Button>
           <Button
-            disabled={isPending || reason.trim().length < 3}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await applyDiscount({
                   invoiceId,
@@ -275,13 +299,13 @@ export function ApplyDiscountButton({
                   reason,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Discount applied")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <BadgePercent />}
@@ -309,8 +333,14 @@ export function ApplyAdvanceButton({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [paymentId, setPaymentId] = useState(advances[0]?.id ?? "")
-  const [amount, setAmount] = useState(String(Math.min(balance, advances[0]?.unappliedAmount ?? 0)))
+  const fm = useZodForm(applyAdvanceSchema, {
+    defaultValues: {
+      paymentId: advances[0]?.id ?? "",
+      amount: String(Math.min(balance, advances[0]?.unappliedAmount ?? 0)),
+    },
+  })
+  const [paymentId, setPaymentId] = useField(fm, "paymentId")
+  const [amount, setAmount] = useField(fm, "amount")
 
   if (advances.length === 0) return null
 
@@ -351,6 +381,7 @@ export function ApplyAdvanceButton({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="paymentId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Amount to apply</Label>
@@ -359,6 +390,7 @@ export function ApplyAdvanceButton({
               onChange={(event) => setAmount(event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="amount" />
           </div>
         </div>
         <DialogFooter>
@@ -366,18 +398,18 @@ export function ApplyAdvanceButton({
             Cancel
           </Button>
           <Button
-            disabled={isPending || !amount}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await applyAdvance({ paymentId, invoiceId, amount })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Advance applied")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <BanknoteArrowUp />}
@@ -393,12 +425,13 @@ export function AddInvoiceLineButton({ invoiceId }: { invoiceId: string }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(invoiceLineSchema, { defaultValues: {
     description: "",
     quantity: "1",
     unitPrice: "",
     taxRate: "0",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -422,6 +455,7 @@ export function AddInvoiceLineButton({ invoiceId }: { invoiceId: string }) {
               onChange={(event) => setForm((c) => ({ ...c, description: event.target.value }))}
               placeholder="Attendant meal / courier"
             />
+            <FieldError control={fm.control} name="description" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Quantity</Label>
@@ -430,6 +464,7 @@ export function AddInvoiceLineButton({ invoiceId }: { invoiceId: string }) {
               onChange={(event) => setForm((c) => ({ ...c, quantity: event.target.value }))}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="quantity" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Unit price</Label>
@@ -438,6 +473,7 @@ export function AddInvoiceLineButton({ invoiceId }: { invoiceId: string }) {
               onChange={(event) => setForm((c) => ({ ...c, unitPrice: event.target.value }))}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="unitPrice" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">GST %</Label>
@@ -446,6 +482,7 @@ export function AddInvoiceLineButton({ invoiceId }: { invoiceId: string }) {
               onChange={(event) => setForm((c) => ({ ...c, taxRate: event.target.value }))}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="taxRate" />
           </div>
         </div>
         <DialogFooter>
@@ -453,18 +490,18 @@ export function AddInvoiceLineButton({ invoiceId }: { invoiceId: string }) {
             Cancel
           </Button>
           <Button
-            disabled={isPending || form.description.trim().length < 2 || !form.unitPrice}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await addInvoiceLine({ invoiceId, ...form })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Line added")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Plus />}
@@ -511,7 +548,12 @@ export function VoidInvoiceButton({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [reason, setReason] = useState("")
+  const fm = useZodForm(voidInvoiceSchema, {
+    defaultValues: {
+      reason: "",
+    },
+  })
+  const [reason, setReason] = useField(fm, "reason")
 
   if (!canVoid) return null
 
@@ -536,24 +578,25 @@ export function VoidInvoiceButton({
           onChange={(event) => setReason(event.target.value)}
           placeholder="Raised against the wrong patient"
         />
+        <FieldError control={fm.control} name="reason" />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             variant="destructive"
-            disabled={isPending || reason.trim().length < 5}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await voidInvoice({ invoiceId, reason })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Invoice voided")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Ban />}
@@ -581,8 +624,14 @@ export function RefundButton({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [amount, setAmount] = useState(maxAmount.toFixed(2))
-  const [reason, setReason] = useState("")
+  const fm = useZodForm(refundSchema, {
+    defaultValues: {
+      amount: maxAmount.toFixed(2),
+      reason: "",
+    },
+  })
+  const [amount, setAmount] = useField(fm, "amount")
+  const [reason, setReason] = useField(fm, "reason")
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -607,6 +656,7 @@ export function RefundButton({
               onChange={(event) => setAmount(event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="amount" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Reason</Label>
@@ -616,6 +666,7 @@ export function RefundButton({
               onChange={(event) => setReason(event.target.value)}
               placeholder="Patient cancelled the scan before it was done"
             />
+            <FieldError control={fm.control} name="reason" />
           </div>
         </div>
         <DialogFooter>
@@ -623,18 +674,18 @@ export function RefundButton({
             Cancel
           </Button>
           <Button
-            disabled={isPending || reason.trim().length < 5 || !amount}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await requestRefund({ paymentId, invoiceId, amount, reason })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Refund requested")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Undo2 />}
@@ -662,10 +713,18 @@ export function CreateClaimButton({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [policyId, setPolicyId] = useState(policies[0]?.id ?? "")
-  const [preAuthNo, setPreAuthNo] = useState("")
-  const [preAuthAmount, setPreAuthAmount] = useState("")
-  const [claimed, setClaimed] = useState(balance.toFixed(2))
+  const fm = useZodForm(claimSchema, {
+    defaultValues: {
+      policyId: policies[0]?.id ?? "",
+      preAuthNo: "",
+      preAuthAmount: "",
+      claimedAmount: balance.toFixed(2),
+    },
+  })
+  const [policyId, setPolicyId] = useField(fm, "policyId")
+  const [preAuthNo, setPreAuthNo] = useField(fm, "preAuthNo")
+  const [preAuthAmount, setPreAuthAmount] = useField(fm, "preAuthAmount")
+  const [claimed, setClaimed] = useField(fm, "claimedAmount")
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -697,6 +756,7 @@ export function CreateClaimButton({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="policyId" />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -706,6 +766,7 @@ export function CreateClaimButton({
                 onChange={(event) => setPreAuthNo(event.target.value)}
                 placeholder="PA-2026-11482"
               />
+              <FieldError control={fm.control} name="preAuthNo" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Pre-auth amount</Label>
@@ -714,6 +775,7 @@ export function CreateClaimButton({
                 onChange={(event) => setPreAuthAmount(event.target.value)}
                 inputMode="decimal"
               />
+              <FieldError control={fm.control} name="preAuthAmount" />
             </div>
           </div>
           <div className="space-y-1.5">
@@ -723,6 +785,7 @@ export function CreateClaimButton({
               onChange={(event) => setClaimed(event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="claimedAmount" />
           </div>
         </div>
         <DialogFooter>
@@ -730,8 +793,8 @@ export function CreateClaimButton({
             Cancel
           </Button>
           <Button
-            disabled={isPending || !claimed}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await createClaim({
                   invoiceId,
@@ -742,13 +805,13 @@ export function CreateClaimButton({
                   claimedAmount: claimed,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Claim created")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <ShieldPlus />}

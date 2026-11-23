@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Meridian HMS — Prisma schema
+// DigitalFueled HMS — Prisma schema
 //
 // Phase 0 (foundation): organisation & facilities, identity, RBAC, audit trail,
 // configurable settings, numbering sequences, and the patient master skeleton.
@@ -328,7 +328,13 @@ model User {
 
   // Security
   twoFactorEnabled    Boolean   @default(false)
-  twoFactorSecret     String? // reserved for TOTP enrolment
+  /// AES-256-GCM encrypted TOTP secret (pending until twoFactorEnabled).
+  twoFactorSecret        String?   @db.Text
+  twoFactorEnabledAt     DateTime?
+  /// Last accepted 30-second TOTP step; a code can never be replayed.
+  twoFactorLastStep      Int?
+  /// JSON array of SHA-256 hashes of unused one-time recovery codes.
+  twoFactorRecoveryCodes String?   @db.Text
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
   lastLoginAt         DateTime?
@@ -506,6 +512,18 @@ model PasswordResetToken {
   createdAt DateTime  @default(now())
 
   @@index([userId])
+}
+
+/// Shared rate-limit counters (fixed windows, read as a sliding estimate), so a
+/// limit holds across every app instance rather than per process.
+model RateLimitBucket {
+  key         String   @db.VarChar(191)
+  windowStart BigInt
+  hits        Int      @default(0)
+  expiresAt   DateTime
+
+  @@id([key, windowStart])
+  @@index([expiresAt])
 }
 
 // ─── Access control ──────────────────────────────────────────────────────────

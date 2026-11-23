@@ -82,6 +82,13 @@ export interface GenerateSlotsInput {
   bookings: Booking[]
   /** Wall-clock minutes now — only supplied when generating for today. */
   nowMinute?: number | null
+  /**
+   * The doctor's own slot length / capacity. Used for an EXTRA clinic on a day
+   * that has no weekly template, so the extra session runs on the doctor's
+   * cadence rather than an arbitrary 15-minute grid.
+   */
+  defaultSlotMinutes?: number
+  defaultMaxPatients?: number
 }
 
 export function generateDaySlots({
@@ -89,6 +96,8 @@ export function generateDaySlots({
   exceptions,
   bookings,
   nowMinute = null,
+  defaultSlotMinutes,
+  defaultMaxPatients,
 }: GenerateSlotsInput): DaySlot[] {
   const fullDayLeave = exceptions.some(
     (exception) => exception.type === "LEAVE" && exception.isFullDay
@@ -105,16 +114,16 @@ export function generateDaySlots({
       effective.push({
         startMinute: exception.startMinute,
         endMinute: exception.endMinute,
-        slotMinutes: windows[0]?.slotMinutes ?? 15,
-        maxPatients: windows[0]?.maxPatients ?? 1,
+        slotMinutes: windows[0]?.slotMinutes ?? defaultSlotMinutes ?? 15,
+        maxPatients: windows[0]?.maxPatients ?? defaultMaxPatients ?? 1,
       })
     }
     if (exception.type === "EXTRA" && exception.isFullDay) {
       effective.push({
         startMinute: 0,
         endMinute: MINUTES_IN_DAY,
-        slotMinutes: windows[0]?.slotMinutes ?? 15,
-        maxPatients: windows[0]?.maxPatients ?? 1,
+        slotMinutes: windows[0]?.slotMinutes ?? defaultSlotMinutes ?? 15,
+        maxPatients: windows[0]?.maxPatients ?? defaultMaxPatients ?? 1,
       })
     }
   }

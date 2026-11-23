@@ -78,7 +78,7 @@ async function main() {
     where: { organizationId: organization.id },
   })
   const staff = await prisma.user.findFirst({
-    where: { email: "reception@meridian.health" },
+    where: { email: "reception@digitalfueled.com" },
   })
   const patient = await prisma.patient.findFirst({
     where: { organizationId: organization.id },

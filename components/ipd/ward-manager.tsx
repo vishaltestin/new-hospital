@@ -20,8 +20,10 @@ import {
 } from "@/components/ui/select"
 import { BedStatusBadge } from "@/components/clinical/status-badges"
 import { createBed, createWard, setWardActive } from "@/lib/actions/ipd"
-import { WARD_TYPES, WARD_TYPE_LABELS } from "@/lib/validation/clinical"
+import { WARD_TYPES, WARD_TYPE_LABELS, wardSchema } from "@/lib/validation/clinical"
 import { formatCurrency } from "@/lib/format"
+import { FieldError } from "@/components/forms/field-error"
+import { useField, useZodForm } from "@/lib/forms/use-zod-form"
 
 export interface ManagedWard {
   id: string
@@ -48,11 +50,20 @@ export function WardManager({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
 
-  const [code, setCode] = useState("")
-  const [name, setName] = useState("")
-  const [type, setType] = useState<(typeof WARD_TYPES)[number]>("GENERAL")
-  const [departmentId, setDepartmentId] = useState("")
-  const [floor, setFloor] = useState("")
+  const fm = useZodForm(wardSchema, {
+    defaultValues: {
+      code: "",
+      name: "",
+      type: "GENERAL" as (typeof WARD_TYPES)[number],
+      departmentId: "",
+      floor: "",
+    },
+  })
+  const [code, setCode] = useField(fm, "code")
+  const [name, setName] = useField(fm, "name")
+  const [type, setType] = useField(fm, "type")
+  const [departmentId, setDepartmentId] = useField(fm, "departmentId")
+  const [floor, setFloor] = useField(fm, "floor")
 
   const [bedWardId, setBedWardId] = useState("")
   const [bedCode, setBedCode] = useState("")
@@ -90,6 +101,7 @@ export function WardManager({
                 onChange={(event) => setCode(event.target.value.toUpperCase())}
                 placeholder="GW-M"
               />
+              <FieldError control={fm.control} name="code" />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label className="text-xs">Name</Label>
@@ -98,6 +110,7 @@ export function WardManager({
                 onChange={(event) => setName(event.target.value)}
                 placeholder="General Ward — Male"
               />
+              <FieldError control={fm.control} name="name" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Type</Label>
@@ -116,6 +129,7 @@ export function WardManager({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="type" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Floor</Label>
@@ -124,6 +138,7 @@ export function WardManager({
                 onChange={(event) => setFloor(event.target.value)}
                 placeholder="2"
               />
+              <FieldError control={fm.control} name="floor" />
             </div>
           </div>
 
@@ -142,12 +157,13 @@ export function WardManager({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="departmentId" />
             </div>
             <Button
               size="sm"
               className="ml-auto"
-              disabled={isPending || code.length < 2 || name.length < 2}
-              onClick={() =>
+              disabled={isPending}
+              onClick={fm.handleSubmit(() =>
                 run(async () => {
                   const result = await createWard({
                     code,
@@ -162,7 +178,7 @@ export function WardManager({
                     setFloor("")
                   }
                   return result
-                })
+                }))
               }
             >
               {isPending ? <Loader2 className="animate-spin" /> : <Building2 />}

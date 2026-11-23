@@ -25,6 +25,7 @@ import {
   housekeepingActionSchema,
   housekeepingTaskSchema,
 } from "@/lib/validation/operations"
+import { withTx } from "@/lib/db/tx"
 
 function revalidateHousekeeping() {
   revalidatePath("/housekeeping")
@@ -74,7 +75,7 @@ export const createHousekeepingTask = protectedAction<unknown, { id: string; tas
     if (data.bedId && !bed) return actionError("Bed not found.", { code: "NOT_FOUND" })
 
     const requestedAt = new Date()
-    const task = await prisma.$transaction(async (tx) => {
+    const task = await withTx(async (tx) => {
       const sequence = await consumeSequence(tx as never, "housekeeping.task")
       const created = await tx.housekeepingTask.create({
         data: {
@@ -174,7 +175,7 @@ export const actOnHousekeepingTask = protectedAction<unknown, { id: string; stat
       if (task.status !== "DONE") {
         return actionError("A job must be completed before it is verified.", { code: "CONFLICT" })
       }
-      await prisma.$transaction(async (tx) => {
+      await withTx(async (tx) => {
         await tx.housekeepingTask.update({
           where: { id: task.id },
           data: { status: "VERIFIED", verifiedAt: now },

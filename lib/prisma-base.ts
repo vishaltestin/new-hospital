@@ -17,7 +17,9 @@ function createAdapter() {
     user: decodeURIComponent(url.username),
     password: decodeURIComponent(url.password),
     database: url.pathname.replace(/^\//, ""),
-    connectionLimit: 10,
+    // Sized for a busy front desk; override with DATABASE_POOL_SIZE.
+    connectionLimit: Number(process.env.DATABASE_POOL_SIZE ?? 20),
+    acquireTimeout: 15_000,
     // Return DECIMAL/BIGINT as strings so we never silently lose precision in JS.
     decimalAsNumber: false,
     bigIntAsNumber: false,
@@ -28,11 +30,27 @@ const globalForPrisma = globalThis as unknown as {
   prismaBase?: PrismaClient
 }
 
+/**
+ * Write conflicts (1020), deadlocks (1213) and lock-wait timeouts (1205) are
+ * expected under concurrency and replayed by `withTx`; logging each attempt
+ * as an error would bury real faults. Everything else is still logged.
+ */
+const TRANSIENT_DB_ERROR = /Code: `(1020|1213|1205)`|P2034|P2039/
+
 function createBaseClient() {
-  return new PrismaClient({
+  const client = new PrismaClient({
     adapter: createAdapter(),
-    log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+    log: [
+      { emit: "event", level: "error" },
+      ...(env.NODE_ENV === "development" ? [{ emit: "stdout" as const, level: "warn" as const }] : []),
+    ],
+    transactionOptions: { maxWait: 10_000, timeout: 20_000 },
   })
+  client.$on("error", (event) => {
+    if (TRANSIENT_DB_ERROR.test(event.message)) return
+    console.error(`prisma:error ${event.message}`)
+  })
+  return client
 }
 
 /** Un-extended client — used internally by the audit writer to avoid recursion. */

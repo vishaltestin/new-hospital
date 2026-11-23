@@ -36,6 +36,7 @@ import {
 } from "@/lib/validation/criticalcare"
 import { theatreConflicts, type TheatreWindow } from "@/lib/criticalcare/rules"
 import { createCharge } from "@/lib/billing/charges"
+import { withTx } from "@/lib/db/tx"
 
 function revalidateOt(input: { caseId?: string; patientId?: string; admissionId?: string }) {
   revalidatePath("/ot")
@@ -178,7 +179,7 @@ export const scheduleSurgery = protectedAction<
     }
   }
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await withTx(async (tx) => {
     const sequence = await consumeSequence(tx, "ot.case")
     return tx.surgicalCase.create({
       data: {
@@ -384,7 +385,7 @@ export const startSurgery = protectedAction<unknown, { id: string }>(
     }
 
     const now = new Date()
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.surgicalCase.update({
         where: { id: surgery.id },
         data: { status: "IN_PROGRESS", actualStart: now },
@@ -490,7 +491,7 @@ export const completeSurgery = protectedAction<
   }
 
   const now = new Date()
-  const charged = await prisma.$transaction(async (tx) => {
+  const charged = await withTx(async (tx) => {
     await tx.surgicalCase.update({
       where: { id: surgery.id },
       data: { status: "COMPLETED", actualEnd: now },
@@ -596,7 +597,7 @@ export const cancelSurgery = protectedAction<unknown, { id: string }>(
       return actionError("This case is already cancelled.", { code: "CONFLICT" })
     }
 
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.surgicalCase.update({
         where: { id: surgery.id },
         data: { status: "CANCELLED", cancellationReason: data.reason },

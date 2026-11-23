@@ -26,8 +26,10 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { enrollPackage, upsertPackage, upsertTariff } from "@/lib/actions/billing"
-import { CHARGE_SOURCE_LABELS, CHARGE_SOURCE_TYPES } from "@/lib/validation/billing"
+import { CHARGE_SOURCE_LABELS, CHARGE_SOURCE_TYPES, tariffSchema, packageSchema, enrollmentSchema } from "@/lib/validation/billing"
 import { formatCurrency } from "@/lib/format"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
 
 type Tariff = {
   id: string
@@ -53,14 +55,15 @@ export function TariffDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(tariffSchema, { defaultValues: {
     code: tariff?.code ?? "",
     name: tariff?.name ?? "",
     category: tariff?.category ?? "PROCEDURE",
     price: tariff ? String(tariff.price) : "",
     gstRate: tariff ? String(tariff.gstRate) : "0",
     isActive: tariff?.isActive ?? true,
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -88,6 +91,7 @@ export function TariffDialog({
               onChange={(event) => setForm((c) => ({ ...c, code: event.target.value }))}
               placeholder="CONS-SPECIALIST"
             />
+            <FieldError control={fm.control} name="code" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Category</Label>
@@ -106,6 +110,7 @@ export function TariffDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="category" />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label className="text-xs">Name</Label>
@@ -114,6 +119,7 @@ export function TariffDialog({
               onChange={(event) => setForm((c) => ({ ...c, name: event.target.value }))}
               placeholder="Specialist consultation"
             />
+            <FieldError control={fm.control} name="name" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Price</Label>
@@ -122,6 +128,7 @@ export function TariffDialog({
               onChange={(event) => setForm((c) => ({ ...c, price: event.target.value }))}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="price" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">GST %</Label>
@@ -130,6 +137,7 @@ export function TariffDialog({
               onChange={(event) => setForm((c) => ({ ...c, gstRate: event.target.value }))}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="gstRate" />
           </div>
           <label className="flex items-center gap-2 text-xs sm:col-span-2">
             <input
@@ -137,6 +145,7 @@ export function TariffDialog({
               checked={form.isActive}
               onChange={(event) => setForm((c) => ({ ...c, isActive: event.target.checked }))}
             />
+            <FieldError control={fm.control} name="isActive" />
             Available at the counter
           </label>
         </div>
@@ -148,8 +157,8 @@ export function TariffDialog({
             Cancel
           </Button>
           <Button
-            disabled={isPending || form.code.trim().length < 2 || form.name.trim().length < 2}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertTariff({
                   id: tariff?.id ?? null,
@@ -161,13 +170,13 @@ export function TariffDialog({
                   isActive: form.isActive,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Tariff saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Save />}
@@ -201,7 +210,7 @@ export function PackageDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(packageSchema, { defaultValues: {
     code: pkg?.code ?? "",
     name: pkg?.name ?? "",
     kind: pkg?.kind ?? "HEALTH_CHECK",
@@ -210,7 +219,8 @@ export function PackageDialog({
     validityDays: pkg ? String(pkg.validityDays) : "30",
     inclusions: pkg?.inclusions ?? "",
     isActive: pkg?.isActive ?? true,
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -235,6 +245,7 @@ export function PackageDialog({
               onChange={(event) => setForm((c) => ({ ...c, code: event.target.value }))}
               placeholder="PKG-EXEC"
             />
+            <FieldError control={fm.control} name="code" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Kind</Label>
@@ -253,6 +264,7 @@ export function PackageDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="kind" />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label className="text-xs">Name</Label>
@@ -261,6 +273,7 @@ export function PackageDialog({
               onChange={(event) => setForm((c) => ({ ...c, name: event.target.value }))}
               placeholder="Executive health check"
             />
+            <FieldError control={fm.control} name="name" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Price</Label>
@@ -269,6 +282,7 @@ export function PackageDialog({
               onChange={(event) => setForm((c) => ({ ...c, price: event.target.value }))}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="price" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">List price (sum of parts)</Label>
@@ -277,6 +291,7 @@ export function PackageDialog({
               onChange={(event) => setForm((c) => ({ ...c, listPrice: event.target.value }))}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="listPrice" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Validity (days)</Label>
@@ -285,6 +300,7 @@ export function PackageDialog({
               onChange={(event) => setForm((c) => ({ ...c, validityDays: event.target.value }))}
               inputMode="numeric"
             />
+            <FieldError control={fm.control} name="validityDays" />
           </div>
           <label className="flex items-end gap-2 text-xs">
             <input
@@ -292,6 +308,7 @@ export function PackageDialog({
               checked={form.isActive}
               onChange={(event) => setForm((c) => ({ ...c, isActive: event.target.checked }))}
             />
+            <FieldError control={fm.control} name="isActive" />
             On sale
           </label>
           <div className="space-y-1.5 sm:col-span-2">
@@ -302,6 +319,7 @@ export function PackageDialog({
               onChange={(event) => setForm((c) => ({ ...c, inclusions: event.target.value }))}
               placeholder="CBC, LFT, KFT, lipid profile, ECG, chest X-ray, physician consult"
             />
+            <FieldError control={fm.control} name="inclusions" />
           </div>
         </div>
         <DialogFooter>
@@ -312,8 +330,8 @@ export function PackageDialog({
             Cancel
           </Button>
           <Button
-            disabled={isPending || form.code.trim().length < 2 || !form.price}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertPackage({
                   id: pkg?.id ?? null,
@@ -327,13 +345,13 @@ export function PackageDialog({
                   isActive: form.isActive,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Package saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Save />}
@@ -359,9 +377,16 @@ export function EnrollPackageButton({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [packageId, setPackageId] = useState(packages[0]?.id ?? "")
-  const [patientId, setPatientId] = useState(patients[0]?.id ?? "")
-  const [notes, setNotes] = useState("")
+  const fm = useZodForm(enrollmentSchema, {
+    defaultValues: {
+      packageId: packages[0]?.id ?? "",
+      patientId: patients[0]?.id ?? "",
+      notes: "",
+    },
+  })
+  const [packageId, setPackageId] = useField(fm, "packageId")
+  const [patientId, setPatientId] = useField(fm, "patientId")
+  const [notes, setNotes] = useField(fm, "notes")
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -392,6 +417,7 @@ export function EnrollPackageButton({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="packageId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Patient</Label>
@@ -407,6 +433,7 @@ export function EnrollPackageButton({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="patientId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Note (optional)</Label>
@@ -415,6 +442,7 @@ export function EnrollPackageButton({
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
             />
+            <FieldError control={fm.control} name="notes" />
           </div>
         </div>
         <DialogFooter>
@@ -422,8 +450,8 @@ export function EnrollPackageButton({
             Cancel
           </Button>
           <Button
-            disabled={isPending || !packageId || !patientId}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await enrollPackage({
                   packageId,
@@ -431,13 +459,13 @@ export function EnrollPackageButton({
                   notes: notes || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Enrolled")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <PackagePlus />}

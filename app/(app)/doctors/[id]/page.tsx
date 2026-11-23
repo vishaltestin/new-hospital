@@ -13,6 +13,8 @@ import { ScheduleEditor } from "@/components/doctors/schedule-editor"
 import { AppointmentStatusBadge } from "@/components/clinical/status-badges"
 import { requirePermission } from "@/lib/rbac/guard"
 import { getDoctor } from "@/lib/queries/doctors"
+import { listDepartments } from "@/lib/queries/admin"
+import { EditDoctorProfileDialog } from "@/components/doctors/edit-doctor-profile-dialog"
 import { formatCurrency, formatDateTime, initials } from "@/lib/format"
 import { todayISO } from "@/lib/time/zone"
 
@@ -29,7 +31,10 @@ export default async function DoctorPage({
     nextPath: `/doctors/${id}`,
   })
 
-  const data = await getDoctor(context, id)
+  const [data, departments] = await Promise.all([
+    getDoctor(context, id),
+    context.can("doctor:manage") ? listDepartments(context) : Promise.resolve([]),
+  ])
   if (!data) notFound()
 
   const { doctor, upcoming } = data
@@ -49,13 +54,35 @@ export default async function DoctorPage({
           { label: doctor.user.name },
         ]}
         actions={
-          context.can("appointment:create") ? (
-            <Button asChild size="sm">
-              <Link href={`/appointments/new?doctor=${doctor.id}`}>
-                <CalendarPlus /> Book appointment
-              </Link>
-            </Button>
-          ) : null
+          <>
+            {context.can("doctor:manage") ? (
+              <EditDoctorProfileDialog
+                departments={departments
+                  .filter((department) => department.isActive)
+                  .map((department) => ({ id: department.id, name: department.name }))}
+                doctor={{
+                  id: doctor.id,
+                  name: doctor.user.name,
+                  departmentId: doctor.departmentId,
+                  registrationNo: doctor.registrationNo,
+                  qualifications: doctor.qualifications,
+                  speciality: doctor.speciality,
+                  consultationFee: Number(doctor.consultationFee),
+                  followUpFee: Number(doctor.followUpFee),
+                  slotMinutes: doctor.slotMinutes,
+                  isAcceptingAppointments: doctor.isAcceptingAppointments,
+                  isActive: doctor.isActive,
+                }}
+              />
+            ) : null}
+            {context.can("appointment:create") && doctor.isActive ? (
+              <Button asChild size="sm">
+                <Link href={`/appointments/new?doctor=${doctor.id}`}>
+                  <CalendarPlus /> Book appointment
+                </Link>
+              </Button>
+            ) : null}
+          </>
         }
       />
 

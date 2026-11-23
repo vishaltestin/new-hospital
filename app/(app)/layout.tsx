@@ -1,4 +1,6 @@
 import { AppSidebar } from "@/components/app-sidebar"
+import { CommandPalette } from "@/components/command-palette"
+import { IdleLogout } from "@/components/auth/idle-logout"
 import { Topbar } from "@/components/topbar"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { requireSession } from "@/lib/rbac/guard"
@@ -21,7 +23,7 @@ export default async function AppLayout({
     <SidebarProvider>
       <AppSidebar
         permissions={context.permissions}
-        organizationName={context.organizationName ?? "Meridian"}
+        organizationName={context.organizationName ?? "DigitalFueled"}
         facilityName={context.facilityName}
       />
       <SidebarInset>
@@ -35,10 +37,18 @@ export default async function AppLayout({
               name: role.name,
               color: role.color,
             })),
+            canManageSettings: context.can("setting:read"),
           }}
           notifications={notifications}
         />
-        <main className="flex-1 p-4 lg:p-6">{children}</main>
+        <div
+          id="content"
+          className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7"
+        >
+          {children}
+        </div>
+        <CommandPalette permissions={context.permissions} />
+        <IdleLogout />
       </SidebarInset>
     </SidebarProvider>
   )

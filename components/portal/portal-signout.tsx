@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { logoutAction } from "@/lib/actions/auth"
+import { broadcastSignOut } from "@/components/auth/idle-logout"
 
 export function PortalSignOut() {
   const router = useRouter()
@@ -24,6 +25,7 @@ export function PortalSignOut() {
             toast.error(result.error)
             return
           }
+          broadcastSignOut()
           router.replace("/login")
           router.refresh()
         })

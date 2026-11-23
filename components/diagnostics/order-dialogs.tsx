@@ -28,13 +28,11 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { createLabOrder, createRadiologyOrder } from "@/lib/actions/diagnostics"
-import {
-  LAB_CATEGORY_LABELS,
-  MODALITY_LABELS,
-  SPECIMEN_LABELS,
-} from "@/lib/validation/diagnostics"
+import { LAB_CATEGORY_LABELS, MODALITY_LABELS, SPECIMEN_LABELS, labOrderSchema, radiologyOrderSchema } from "@/lib/validation/diagnostics"
 import { formatCurrency } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { FieldError, FormErrorSummary } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
 
 export interface CatalogueTest {
   code: string
@@ -104,11 +102,16 @@ export function LabOrderDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [selected, setSelected] = useState<string[]>([])
-  const [priority, setPriority] = useState<"ROUTINE" | "URGENT" | "STAT">(
-    "ROUTINE"
-  )
-  const [notes, setNotes] = useState("")
+  const fm = useZodForm(labOrderSchema, {
+    defaultValues: {
+      testCodes: [] as string[],
+      priority: "ROUTINE" as "ROUTINE" | "URGENT" | "STAT",
+      notes: "",
+    },
+  })
+  const [selected, setSelected] = useField(fm, "testCodes")
+  const [priority, setPriority] = useField(fm, "priority")
+  const [notes, setNotes] = useField(fm, "notes")
   const [query, setQuery] = useState("")
 
   const filtered = useMemo(() => {
@@ -145,7 +148,7 @@ export function LabOrderDialog({
     )
   }
 
-  function submit() {
+  const submit = fm.handleSubmit(() => {
     startTransition(async () => {
       const result = await createLabOrder({
         patientId,
@@ -156,7 +159,7 @@ export function LabOrderDialog({
         notes: notes.trim() || null,
       })
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(result.message ?? "Lab order placed")
@@ -166,7 +169,7 @@ export function LabOrderDialog({
       setOpen(false)
       router.refresh()
     })
-  }
+  })
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -204,7 +207,7 @@ export function LabOrderDialog({
               ) : (
                 grouped.map(([category, list]) => (
                   <div key={category} className="p-2">
-                    <p className="mb-1 px-1 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+                    <p className="mb-1 px-1 text-xs font-medium text-muted-foreground">
                       {LAB_CATEGORY_LABELS[
                         category as keyof typeof LAB_CATEGORY_LABELS
                       ] ?? category}
@@ -264,9 +267,11 @@ export function LabOrderDialog({
               onChange={(event) => setNotes(event.target.value)}
               placeholder="Fever day 3, rule out dengue…"
             />
+            <FieldError control={fm.control} name="notes" />
           </div>
         </div>
 
+        <FormErrorSummary control={fm.control} names={["priority"]} />
         <DialogFooter>
           <Button
             variant="ghost"
@@ -315,14 +320,17 @@ export function ImagingOrderDialog({
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [examCode, setExamCode] = useState(exams[0]?.code ?? "")
-  const [priority, setPriority] = useState<"ROUTINE" | "URGENT" | "STAT">(
-    "ROUTINE"
-  )
+  const fm = useZodForm(radiologyOrderSchema, {
+    defaultValues: {
+      priority: "ROUTINE" as "ROUTINE" | "URGENT" | "STAT",
+    },
+  })
+  const [priority, setPriority] = useField(fm, "priority")
   const [notes, setNotes] = useState("")
 
   const exam = exams.find((candidate) => candidate.code === examCode)
 
-  function submit() {
+  const submit = fm.handleSubmit(() => {
     startTransition(async () => {
       const result = await createRadiologyOrder({
         patientId,
@@ -333,7 +341,7 @@ export function ImagingOrderDialog({
         clinicalNotes: notes.trim() || null,
       })
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(result.message ?? "Imaging requested")
@@ -341,7 +349,7 @@ export function ImagingOrderDialog({
       setOpen(false)
       router.refresh()
     })
-  }
+  })
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -403,6 +411,7 @@ export function ImagingOrderDialog({
           ) : null}
         </div>
 
+        <FormErrorSummary control={fm.control} names={["priority"]} />
         <DialogFooter>
           <Button
             variant="ghost"

@@ -6,6 +6,7 @@ import {
   CalendarClock,
   FileText,
   IndianRupee,
+  Printer,
   Stethoscope,
   UserRound,
 } from "lucide-react"
@@ -15,6 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { PageHeader } from "@/components/page-header"
+import { prisma } from "@/lib/prisma"
 import { BillingPanel } from "@/components/billing/billing-panel"
 import {
   BedStatusBadge,
@@ -27,8 +29,14 @@ import { requirePermission } from "@/lib/rbac/guard"
 import { getAdmission, listAllocatableBeds } from "@/lib/queries/ipd"
 import { getFormulary, getPatientPrescriptions } from "@/lib/queries/pharmacy"
 import { PrescriptionWriter } from "@/components/pharmacy/prescription-writer"
-import { CareLevelBadge, SurgeryStatusBadge } from "@/components/criticalcare/status-badges"
-import { ChartObservationDialog, EndCriticalCareButton } from "@/components/icu/icu-forms"
+import {
+  CareLevelBadge,
+  SurgeryStatusBadge,
+} from "@/components/criticalcare/status-badges"
+import {
+  ChartObservationDialog,
+  EndCriticalCareButton,
+} from "@/components/icu/icu-forms"
 import { getAdmissionCriticalCare } from "@/lib/queries/icu"
 import { getPatientSurgery } from "@/lib/queries/ot"
 import { getAdmissionMar, getIntakeOutput } from "@/lib/queries/nursing"
@@ -72,12 +80,18 @@ export default async function AdmissionPage({
     context.can("prescription:read")
       ? getPatientPrescriptions(context, admission.patientId, { limit: 6 })
       : Promise.resolve([]),
-    context.can("prescription:create") ? getFormulary(context) : Promise.resolve([]),
+    context.can("prescription:create")
+      ? getFormulary(context)
+      : Promise.resolve([]),
   ])
 
   const [criticalCare, surgeries, mar, fluid] = await Promise.all([
-    context.can("icu:read") ? getAdmissionCriticalCare(context, admission.id) : Promise.resolve([]),
-    context.can("ot:read") ? getPatientSurgery(context, { admissionId: admission.id }) : Promise.resolve([]),
+    context.can("icu:read")
+      ? getAdmissionCriticalCare(context, admission.id)
+      : Promise.resolve([]),
+    context.can("ot:read")
+      ? getPatientSurgery(context, { admissionId: admission.id })
+      : Promise.resolve([]),
     context.can("nursing:read")
       ? getAdmissionMar(context, admission.id)
       : Promise.resolve({ rows: [], summary: null }),
@@ -104,6 +118,19 @@ export default async function AdmissionPage({
     )
   )
   const dailyRate = Number(admission.bed?.dailyRate ?? 0)
+  // Bed charges are billed per calendar day (admission day included) and per
+  // bed actually occupied, so the figure shown is what has really been posted.
+  const postedBed = await prisma.serviceCharge.aggregate({
+    where: {
+      admissionId: admission.id,
+      sourceType: "BED",
+      status: { not: "CANCELLED" },
+    },
+    _sum: { netAmount: true },
+    _count: { _all: true },
+  })
+  const postedBedAmount = Number(postedBed._sum.netAmount ?? 0)
+  const postedBedDays = postedBed._count._all
 
   return (
     <div className="space-y-4">
@@ -121,14 +148,24 @@ export default async function AdmissionPage({
           { label: admission.admissionNo },
         ]}
         actions={
-          <AdmissionActions
-            admissionId={admission.id}
-            status={admission.status}
-            currentBedId={admission.bed?.id ?? null}
-            wards={wards}
-            canTransfer={context.can("ipd:transfer")}
-            canDischarge={context.can("ipd:discharge")}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/print/discharge/${admission.id}`} target="_blank">
+                <Printer />{" "}
+                {admission.status === "DISCHARGED"
+                  ? "Discharge summary"
+                  : "Interim summary"}
+              </Link>
+            </Button>
+            <AdmissionActions
+              admissionId={admission.id}
+              status={admission.status}
+              currentBedId={admission.bed?.id ?? null}
+              wards={wards}
+              canTransfer={context.can("ipd:transfer")}
+              canDischarge={context.can("ipd:discharge")}
+            />
+          </div>
         }
       />
 
@@ -207,19 +244,27 @@ export default async function AdmissionPage({
                   Bed charges so far
                 </p>
                 <p className="text-sm">
-                  {dailyRate > 0
-                    ? formatCurrency(String(dailyRate * nights), {
+                  {postedBedDays > 0 ? (
+                    <>
+                      {formatCurrency(String(postedBedAmount), {
                         currency,
                         locale,
-                      })
-                    : "—"}
-                  {dailyRate > 0 ? (
-                    <span className="text-xs text-muted-foreground">
-                      {" "}
-                      ({nights} ×{" "}
-                      {formatCurrency(String(dailyRate), { currency, locale })})
+                      })}
+                      <span className="text-xs text-muted-foreground">
+                        {" "}
+                        ({postedBedDays} bed-day{postedBedDays === 1 ? "" : "s"}{" "}
+                        posted)
+                      </span>
+                    </>
+                  ) : dailyRate > 0 ? (
+                    <span className="text-muted-foreground">
+                      None posted yet ·{" "}
+                      {formatCurrency(String(dailyRate), { currency, locale })}
+                      /day
                     </span>
-                  ) : null}
+                  ) : (
+                    "—"
+                  )}
                 </p>
               </div>
               {admission.notes ? (
@@ -353,7 +398,9 @@ export default async function AdmissionPage({
             </CardHeader>
             <CardContent className="space-y-1.5">
               {prescriptions.length === 0 ? (
-                <p className="text-muted-foreground text-sm">Nothing prescribed.</p>
+                <p className="text-sm text-muted-foreground">
+                  Nothing prescribed.
+                </p>
               ) : (
                 prescriptions.map((prescription) => (
                   <div
@@ -368,7 +415,7 @@ export default async function AdmissionPage({
                         {prescription.prescriptionNo}
                       </Link>
                       <PrescriptionStatusBadge status={prescription.status} />
-                      <span className="text-muted-foreground ml-auto text-[10px]">
+                      <span className="ml-auto text-[10px] text-muted-foreground">
                         {formatDateTime(prescription.prescribedAt)}
                       </span>
                     </div>
@@ -391,7 +438,9 @@ export default async function AdmissionPage({
 
           <Card>
             <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Critical care &amp; theatre</CardTitle>
+              <CardTitle className="text-sm font-medium">
+                Critical care &amp; theatre
+              </CardTitle>
               <div className="flex items-center gap-1">
                 {context.can("icu:manage") && openStay ? (
                   <ChartObservationDialog
@@ -405,25 +454,36 @@ export default async function AdmissionPage({
                 ) : null}
                 {context.can("nursing:record") ? (
                   <Button asChild size="xs" variant="ghost">
-                    <Link href={`/nursing?admissionId=${admission.id}`}>Nursing station</Link>
+                    <Link href={`/nursing?admissionId=${admission.id}`}>
+                      Nursing station
+                    </Link>
                   </Button>
                 ) : null}
               </div>
             </CardHeader>
             <CardContent className="space-y-2 text-xs">
               {criticalCare.length === 0 ? (
-                <p className="text-muted-foreground text-sm">No critical-care stay on this admission.</p>
+                <p className="text-sm text-muted-foreground">
+                  No critical-care stay on this admission.
+                </p>
               ) : (
                 criticalCare.map((stay) => (
-                  <div key={stay.id} className="space-y-0.5 rounded-md border p-2 text-[11px]">
+                  <div
+                    key={stay.id}
+                    className="space-y-0.5 rounded-md border p-2 text-[11px]"
+                  >
                     <div className="flex flex-wrap items-center gap-1.5">
                       <CareLevelBadge level={stay.level} />
                       <span className="font-medium">
-                        {stay.bed ? `${stay.bed.ward.name} · ${stay.bed.code}` : "no bed"}
+                        {stay.bed
+                          ? `${stay.bed.ward.name} · ${stay.bed.code}`
+                          : "no bed"}
                       </span>
                       <span className="text-muted-foreground">
                         {formatDateTime(stay.startedAt)}
-                        {stay.endedAt ? ` → ${formatDateTime(stay.endedAt)}` : " · open"}
+                        {stay.endedAt
+                          ? ` → ${formatDateTime(stay.endedAt)}`
+                          : " · open"}
                       </span>
                       <Link
                         href={`/icu/${stay.id}`}
@@ -442,13 +502,17 @@ export default async function AdmissionPage({
                         />
                       ) : null}
                     </div>
-                    {stay.ventilated ? <p className="text-muted-foreground">ventilated</p> : null}
+                    {stay.ventilated ? (
+                      <p className="text-muted-foreground">ventilated</p>
+                    ) : null}
                   </div>
                 ))
               )}
 
               {surgeries.length === 0 ? (
-                <p className="text-muted-foreground text-[11px]">No surgical cases booked.</p>
+                <p className="text-[11px] text-muted-foreground">
+                  No surgical cases booked.
+                </p>
               ) : (
                 surgeries.map((surgery) => (
                   <div
@@ -456,7 +520,10 @@ export default async function AdmissionPage({
                     className="flex flex-wrap items-center gap-1.5 rounded-md border p-2 text-[11px]"
                   >
                     <SurgeryStatusBadge status={surgery.status} />
-                    <Link href={`/ot/${surgery.id}`} className="font-medium hover:underline">
+                    <Link
+                      href={`/ot/${surgery.id}`}
+                      className="font-medium hover:underline"
+                    >
                       {surgery.procedureName}
                     </Link>
                     <span className="text-muted-foreground">
@@ -470,26 +537,38 @@ export default async function AdmissionPage({
 
               <div className="grid gap-2 border-t pt-2 sm:grid-cols-2">
                 <div>
-                  <p className="text-muted-foreground text-[10px] uppercase">Medication chart</p>
+                  <p className="text-xs text-muted-foreground">
+                    Medication chart
+                  </p>
                   {mar.summary ? (
-                    <p className={mar.summary.overdue > 0 ? "text-destructive" : ""}>
-                      {mar.summary.due} due · {mar.summary.overdue} overdue · {mar.summary.given}{" "}
-                      given in 24 h
+                    <p
+                      className={
+                        mar.summary.overdue > 0 ? "text-destructive" : ""
+                      }
+                    >
+                      {mar.summary.due} due · {mar.summary.overdue} overdue ·{" "}
+                      {mar.summary.given} given in 24 h
                     </p>
                   ) : (
-                    <p className="text-muted-foreground">not visible for your role</p>
+                    <p className="text-muted-foreground">
+                      not visible for your role
+                    </p>
                   )}
                 </div>
                 <div>
-                  <p className="text-muted-foreground text-[10px] uppercase">Fluids today</p>
+                  <p className="text-xs text-muted-foreground">
+                    Fluids today
+                  </p>
                   {fluid ? (
                     <p>
-                      in {fluid.balance.intake} mL · out {fluid.balance.output} mL · net{" "}
-                      {fluid.balance.balance > 0 ? "+" : ""}
+                      in {fluid.balance.intake} mL · out {fluid.balance.output}{" "}
+                      mL · net {fluid.balance.balance > 0 ? "+" : ""}
                       {fluid.balance.balance} mL
                     </p>
                   ) : (
-                    <p className="text-muted-foreground">not visible for your role</p>
+                    <p className="text-muted-foreground">
+                      not visible for your role
+                    </p>
                   )}
                 </div>
               </div>
@@ -609,7 +688,9 @@ export default async function AdmissionPage({
             <BillingPanel
               context={context}
               patientId={admission.patientId}
+              patientName={`${admission.patient.firstName} ${admission.patient.lastName}`}
               admissionId={admission.id}
+              active={admission.status === "ADMITTED"}
             />
           ) : null}
 

@@ -21,6 +21,7 @@ import {
 } from "@/lib/validation/clinical"
 import { closeEncounterInTx } from "@/lib/clinical/encounter"
 import { z } from "zod"
+import { withTx } from "@/lib/db/tx"
 
 function revalidateClinical(patientId: string, encounterId?: string) {
   if (encounterId) revalidatePath(`/encounters/${encounterId}`)
@@ -316,7 +317,7 @@ export const createClinicalOrder = protectedAction<
   if (!patient) return actionError("Patient not found.", { code: "NOT_FOUND" })
 
   try {
-    const order = await prisma.$transaction(async (tx) => {
+    const order = await withTx(async (tx) => {
       const sequence = await consumeSequence(tx, "clinical.order")
       return tx.clinicalOrder.create({
         data: {
@@ -439,7 +440,7 @@ export const closeEncounter = protectedAction<{ encounterId: string }, null>(
       )
     }
 
-    await prisma.$transaction((tx) =>
+    await withTx((tx) =>
       closeEncounterInTx(tx, { encounterId: encounter.id })
     )
     revalidateClinical(encounter.patientId, encounter.id)

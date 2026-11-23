@@ -26,7 +26,9 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { issueFromStore, recordStockMovement, upsertStoreItem } from "@/lib/actions/inventory"
-import { STORE_ITEM_CATEGORIES, STORE_ITEM_CATEGORY_LABELS } from "@/lib/validation/operations"
+import { STORE_ITEM_CATEGORIES, STORE_ITEM_CATEGORY_LABELS, issueSchema, stockMovementSchema, storeItemSchema } from "@/lib/validation/operations"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
 
 export type StoreOption = { id: string; label: string }
 export type ItemOption = {
@@ -59,11 +61,20 @@ export function IssueStockDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [locationId, setLocationId] = useState(locations[0]?.id ?? "")
-  const [wardId, setWardId] = useState("none")
-  const [departmentId, setDepartmentId] = useState("none")
-  const [notes, setNotes] = useState("")
-  const [lines, setLines] = useState<Line[]>([{ itemId: items[0]?.id ?? "", quantity: "1" }])
+  const fm = useZodForm(issueSchema, {
+    defaultValues: {
+      locationId: locations[0]?.id ?? "",
+      wardId: "none",
+      departmentId: "none",
+      notes: "",
+      lines: [{ itemId: items[0]?.id ?? "", quantity: "1" }] as Line[],
+    },
+  })
+  const [locationId, setLocationId] = useField(fm, "locationId")
+  const [wardId, setWardId] = useField(fm, "wardId")
+  const [departmentId, setDepartmentId] = useField(fm, "departmentId")
+  const [notes, setNotes] = useField(fm, "notes")
+  const [lines, setLines] = useField(fm, "lines")
 
   const setLine = (index: number, patch: Partial<Line>) =>
     setLines((current) =>
@@ -109,6 +120,7 @@ export function IssueStockDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="locationId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Issued to ward</Label>
@@ -125,6 +137,7 @@ export function IssueStockDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="wardId" />
             </div>
           </div>
 
@@ -143,6 +156,7 @@ export function IssueStockDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="departmentId" />
           </div>
 
           <div className="space-y-2">
@@ -211,6 +225,7 @@ export function IssueStockDialog({
               onChange={(event) => setNotes(event.target.value)}
               placeholder="What is it for?"
             />
+            <FieldError control={fm.control} name="notes" />
           </div>
 
           <p className="text-muted-foreground text-xs">
@@ -223,8 +238,8 @@ export function IssueStockDialog({
             Cancel
           </Button>
           <Button
-            disabled={isPending || !locationId || lines.some((line) => !line.itemId)}
-            onClick={() =>
+            disabled={isPending || lines.some((line) => !line.itemId)}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await issueFromStore({
                   locationId,
@@ -237,7 +252,7 @@ export function IssueStockDialog({
                   })),
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Issued")
@@ -245,7 +260,7 @@ export function IssueStockDialog({
                 setNotes("")
                 setLines([{ itemId: items[0]?.id ?? "", quantity: "1" }])
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Send />}
@@ -274,12 +289,22 @@ export function StockMovementDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [itemId, setItemId] = useState(defaultItemId ?? items[0]?.id ?? "")
-  const [locationId, setLocationId] = useState(defaultLocationId ?? locations[0]?.id ?? "")
-  const [type, setType] = useState("RECEIPT")
-  const [quantity, setQuantity] = useState("1")
-  const [unitCost, setUnitCost] = useState("")
-  const [notes, setNotes] = useState("")
+  const fm = useZodForm(stockMovementSchema, {
+    defaultValues: {
+      itemId: defaultItemId ?? items[0]?.id ?? "",
+      locationId: defaultLocationId ?? locations[0]?.id ?? "",
+      type: "RECEIPT",
+      quantity: "1",
+      unitCost: "",
+      notes: "",
+    },
+  })
+  const [itemId, setItemId] = useField(fm, "itemId")
+  const [locationId, setLocationId] = useField(fm, "locationId")
+  const [type, setType] = useField(fm, "type")
+  const [quantity, setQuantity] = useField(fm, "quantity")
+  const [unitCost, setUnitCost] = useField(fm, "unitCost")
+  const [notes, setNotes] = useField(fm, "notes")
 
   const isCount = type === "ADJUSTMENT"
 
@@ -315,6 +340,7 @@ export function StockMovementDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="itemId" />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -331,6 +357,7 @@ export function StockMovementDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="locationId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Movement</Label>
@@ -345,6 +372,7 @@ export function StockMovementDialog({
                   <SelectItem value="ADJUSTMENT">Physical count</SelectItem>
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="type" />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -356,6 +384,7 @@ export function StockMovementDialog({
                 value={quantity}
                 onChange={(event) => setQuantity(event.target.value)}
               />
+              <FieldError control={fm.control} name="quantity" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Unit cost (optional)</Label>
@@ -366,6 +395,7 @@ export function StockMovementDialog({
                 onChange={(event) => setUnitCost(event.target.value)}
                 placeholder="last agreed cost"
               />
+              <FieldError control={fm.control} name="unitCost" />
             </div>
           </div>
           <div className="space-y-1.5">
@@ -376,6 +406,7 @@ export function StockMovementDialog({
               onChange={(event) => setNotes(event.target.value)}
               placeholder="Why did the stock move?"
             />
+            <FieldError control={fm.control} name="notes" />
           </div>
         </div>
 
@@ -384,8 +415,8 @@ export function StockMovementDialog({
             Cancel
           </Button>
           <Button
-            disabled={isPending || !itemId || !locationId}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await recordStockMovement({
                   itemId,
@@ -396,14 +427,14 @@ export function StockMovementDialog({
                   notes: notes || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Stock updated")
                 setOpen(false)
                 setNotes("")
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <SlidersHorizontal />}
@@ -436,7 +467,7 @@ export function StoreItemDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(storeItemSchema, { defaultValues: {
     code: item?.code ?? "",
     name: item?.name ?? "",
     category: item?.category ?? "CONSUMABLE",
@@ -445,7 +476,8 @@ export function StoreItemDialog({
     reorderLevel: String(item?.reorderLevel ?? 0),
     unitCost: String(item?.unitCost ?? 0),
     gstRate: String(item?.gstRate ?? 12),
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   const set = (key: keyof typeof form, value: string) =>
     setForm((current) => ({ ...current, [key]: value }))
@@ -472,10 +504,12 @@ export function StoreItemDialog({
           <div className="space-y-1.5">
             <Label className="text-xs">Code</Label>
             <Input value={form.code} onChange={(event) => set("code", event.target.value)} />
+            <FieldError control={fm.control} name="code" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Name</Label>
             <Input value={form.name} onChange={(event) => set("name", event.target.value)} />
+            <FieldError control={fm.control} name="name" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Category</Label>
@@ -491,10 +525,12 @@ export function StoreItemDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="category" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Base unit</Label>
             <Input value={form.unit} onChange={(event) => set("unit", event.target.value)} />
+            <FieldError control={fm.control} name="unit" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Pack size</Label>
@@ -504,6 +540,7 @@ export function StoreItemDialog({
               value={form.packSize}
               onChange={(event) => set("packSize", event.target.value)}
             />
+            <FieldError control={fm.control} name="packSize" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Reorder level</Label>
@@ -513,6 +550,7 @@ export function StoreItemDialog({
               value={form.reorderLevel}
               onChange={(event) => set("reorderLevel", event.target.value)}
             />
+            <FieldError control={fm.control} name="reorderLevel" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Unit cost</Label>
@@ -522,6 +560,7 @@ export function StoreItemDialog({
               value={form.unitCost}
               onChange={(event) => set("unitCost", event.target.value)}
             />
+            <FieldError control={fm.control} name="unitCost" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">GST %</Label>
@@ -531,6 +570,7 @@ export function StoreItemDialog({
               value={form.gstRate}
               onChange={(event) => set("gstRate", event.target.value)}
             />
+            <FieldError control={fm.control} name="gstRate" />
           </div>
         </div>
 
@@ -540,7 +580,7 @@ export function StoreItemDialog({
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertStoreItem({
                   id: item?.id ?? null,
@@ -555,13 +595,13 @@ export function StoreItemDialog({
                   isActive: true,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <PackagePlus />}

@@ -27,6 +27,9 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { decideClaim, upsertPolicy } from "@/lib/actions/billing"
 import { formatCurrency } from "@/lib/format"
+import { FieldError, FormErrorSummary } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
+import { claimDecisionSchema, policySchema } from "@/lib/validation/billing"
 
 export function DecideClaimButton({
   claimId,
@@ -47,9 +50,16 @@ export function DecideClaimButton({
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [decision, setDecision] = useState("APPROVED")
-  const [approvedAmount, setApprovedAmount] = useState(claimedAmount.toFixed(2))
-  const [tdsAmount, setTdsAmount] = useState("0")
-  const [settledAmount, setSettledAmount] = useState("")
+  const fm = useZodForm(claimDecisionSchema, {
+    defaultValues: {
+      approvedAmount: claimedAmount.toFixed(2),
+      tdsAmount: "0",
+      settledAmount: "",
+    },
+  })
+  const [approvedAmount, setApprovedAmount] = useField(fm, "approvedAmount")
+  const [tdsAmount, setTdsAmount] = useField(fm, "tdsAmount")
+  const [settledAmount, setSettledAmount] = useField(fm, "settledAmount")
   const [remarks, setRemarks] = useState("")
 
   const decided = status === "APPROVED" || status === "PARTIALLY_APPROVED" || status === "SETTLED"
@@ -93,6 +103,7 @@ export function DecideClaimButton({
                     onChange={(event) => setApprovedAmount(event.target.value)}
                     inputMode="decimal"
                   />
+                  <FieldError control={fm.control} name="approvedAmount" />
                   <p className="text-muted-foreground text-[10px]">
                     Leave as-is to apply the policy co-pay split.
                   </p>
@@ -110,6 +121,7 @@ export function DecideClaimButton({
                     placeholder={approvedAmount}
                     inputMode="decimal"
                   />
+                  <FieldError control={fm.control} name="settledAmount" />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs">TDS withheld</Label>
@@ -118,6 +130,7 @@ export function DecideClaimButton({
                     onChange={(event) => setTdsAmount(event.target.value)}
                     inputMode="decimal"
                   />
+                  <FieldError control={fm.control} name="tdsAmount" />
                 </div>
               </div>
             </>
@@ -141,7 +154,7 @@ export function DecideClaimButton({
               isPending ||
               (!decided && canApprove && decision === "REJECTED" && remarks.trim().length < 5)
             }
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await decideClaim({
                   claimId,
@@ -153,13 +166,13 @@ export function DecideClaimButton({
                   rejectionReason: decision === "REJECTED" ? remarks || null : null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Claim updated")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <CheckCheck />}
@@ -183,7 +196,7 @@ export function PolicyDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(policySchema, { defaultValues: {
     policyNo: "",
     insurerName: "",
     tpaName: "",
@@ -192,7 +205,8 @@ export function PolicyDialog({
     validFromISO: "",
     validToISO: "",
     memberId: "",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -230,6 +244,7 @@ export function PolicyDialog({
             </div>
           ))}
         </div>
+        <FormErrorSummary control={fm.control} names={["policyNo","insurerName","tpaName","sumInsured","copayPercent","validFromISO","validToISO","memberId"]} />
         <DialogFooter>
           <p className="text-muted-foreground mr-auto text-[11px]">
             Sum insured {formatCurrency(Number(form.sumInsured) || 0, { currency, locale })}
@@ -239,13 +254,9 @@ export function PolicyDialog({
           </Button>
           <Button
             disabled={
-              isPending ||
-              !form.policyNo ||
-              !form.insurerName ||
-              !form.validFromISO ||
-              !form.validToISO
+              isPending
             }
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertPolicy({
                   patientId,
@@ -259,13 +270,13 @@ export function PolicyDialog({
                   validToISO: form.validToISO,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Policy saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : null}

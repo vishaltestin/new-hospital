@@ -13,6 +13,7 @@ import {
   Plus,
   UserPlus,
   X,
+  Undo2,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -37,6 +38,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import {
+  cancelLeave,
   decideLeave,
   decidePayroll,
   applyLeave as applyLeaveAction,
@@ -49,16 +51,10 @@ import {
   upsertSalaryStructure,
   upsertShift,
 } from "@/lib/actions/hr"
-import {
-  ATTENDANCE_STATUSES,
-  ATTENDANCE_STATUS_LABELS,
-  EMPLOYEE_STATUSES,
-  EMPLOYEE_STATUS_LABELS,
-  EMPLOYMENT_TYPES,
-  EMPLOYMENT_TYPE_LABELS,
-  SALARY_COMPONENTS,
-} from "@/lib/validation/hr"
+import { ATTENDANCE_STATUSES, ATTENDANCE_STATUS_LABELS, EMPLOYEE_STATUSES, EMPLOYEE_STATUS_LABELS, EMPLOYMENT_TYPES, EMPLOYMENT_TYPE_LABELS, SALARY_COMPONENTS, employeeSchema, shiftSchema, rosterEntrySchema, attendanceSchema, leaveTypeSchema, leaveRequestSchema, leaveDecisionSchema, salaryStructureSchema, payrollRunSchema, holidaySchema } from "@/lib/validation/hr"
 import { formatMinutes } from "@/lib/time/zone"
+import { FieldError, FormErrorSummary } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
 
 type Option = { id: string; label: string }
 type ShiftOption = {
@@ -121,7 +117,7 @@ export function EmployeeDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(employeeSchema, { defaultValues: {
     code: defaults?.code ?? "",
     designation: defaults?.designation ?? "",
     grade: defaults?.grade ?? "",
@@ -148,7 +144,8 @@ export function EmployeeDialog({
     emergencyContactName: defaults?.emergencyContactName ?? "",
     emergencyContactPhone: defaults?.emergencyContactPhone ?? "",
     notes: defaults?.notes ?? "",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((current) => ({ ...current, [key]: value }))
@@ -179,6 +176,7 @@ export function EmployeeDialog({
               onChange={(event) => set("code", event.target.value.toUpperCase())}
               placeholder="EMP-0042"
             />
+            <FieldError control={fm.control} name="code" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Designation</Label>
@@ -187,6 +185,7 @@ export function EmployeeDialog({
               onChange={(event) => set("designation", event.target.value)}
               placeholder="Staff nurse"
             />
+            <FieldError control={fm.control} name="designation" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Department</Label>
@@ -203,6 +202,7 @@ export function EmployeeDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="departmentId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Login attached</Label>
@@ -219,6 +219,7 @@ export function EmployeeDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="userId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Employment type</Label>
@@ -237,6 +238,7 @@ export function EmployeeDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="employmentType" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Status</Label>
@@ -252,6 +254,7 @@ export function EmployeeDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="status" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Joined on</Label>
@@ -260,6 +263,7 @@ export function EmployeeDialog({
               value={form.dateOfJoining}
               onChange={(event) => set("dateOfJoining", event.target.value)}
             />
+            <FieldError control={fm.control} name="dateOfJoining" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Left on</Label>
@@ -268,6 +272,7 @@ export function EmployeeDialog({
               value={form.dateOfExit}
               onChange={(event) => set("dateOfExit", event.target.value)}
             />
+            <FieldError control={fm.control} name="dateOfExit" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Reports to</Label>
@@ -287,6 +292,7 @@ export function EmployeeDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="reportingToId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Default shift</Label>
@@ -306,6 +312,7 @@ export function EmployeeDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="defaultShiftId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Weekly off (0 = Sunday)</Label>
@@ -314,6 +321,7 @@ export function EmployeeDialog({
               onChange={(event) => set("weeklyOffDays", event.target.value)}
               placeholder="0"
             />
+            <FieldError control={fm.control} name="weeklyOffDays" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Probation ends</Label>
@@ -322,6 +330,7 @@ export function EmployeeDialog({
               value={form.probationEndsAt}
               onChange={(event) => set("probationEndsAt", event.target.value)}
             />
+            <FieldError control={fm.control} name="probationEndsAt" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">PAN</Label>
@@ -329,10 +338,12 @@ export function EmployeeDialog({
               value={form.panNumber}
               onChange={(event) => set("panNumber", event.target.value.toUpperCase())}
             />
+            <FieldError control={fm.control} name="panNumber" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">PF number</Label>
             <Input value={form.pfNumber} onChange={(event) => set("pfNumber", event.target.value)} />
+            <FieldError control={fm.control} name="pfNumber" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">ESI number</Label>
@@ -340,14 +351,17 @@ export function EmployeeDialog({
               value={form.esiNumber}
               onChange={(event) => set("esiNumber", event.target.value)}
             />
+            <FieldError control={fm.control} name="esiNumber" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">UAN</Label>
             <Input value={form.uanNumber} onChange={(event) => set("uanNumber", event.target.value)} />
+            <FieldError control={fm.control} name="uanNumber" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Bank</Label>
             <Input value={form.bankName} onChange={(event) => set("bankName", event.target.value)} />
+            <FieldError control={fm.control} name="bankName" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Account number</Label>
@@ -355,6 +369,7 @@ export function EmployeeDialog({
               value={form.bankAccountNo}
               onChange={(event) => set("bankAccountNo", event.target.value)}
             />
+            <FieldError control={fm.control} name="bankAccountNo" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">IFSC</Label>
@@ -362,6 +377,7 @@ export function EmployeeDialog({
               value={form.ifscCode}
               onChange={(event) => set("ifscCode", event.target.value.toUpperCase())}
             />
+            <FieldError control={fm.control} name="ifscCode" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Qualification</Label>
@@ -369,6 +385,7 @@ export function EmployeeDialog({
               value={form.highestQualification}
               onChange={(event) => set("highestQualification", event.target.value)}
             />
+            <FieldError control={fm.control} name="highestQualification" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Emergency contact</Label>
@@ -376,6 +393,7 @@ export function EmployeeDialog({
               value={form.emergencyContactName}
               onChange={(event) => set("emergencyContactName", event.target.value)}
             />
+            <FieldError control={fm.control} name="emergencyContactName" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Emergency phone</Label>
@@ -383,6 +401,7 @@ export function EmployeeDialog({
               value={form.emergencyContactPhone}
               onChange={(event) => set("emergencyContactPhone", event.target.value)}
             />
+            <FieldError control={fm.control} name="emergencyContactPhone" />
           </div>
         </div>
 
@@ -393,6 +412,7 @@ export function EmployeeDialog({
             onChange={(event) => set("overtimeEligible", event.target.checked)}
             className="size-4 rounded border-input"
           />
+          <FieldError control={fm.control} name="overtimeEligible" />
           Overtime eligible (paid for hours beyond the shift)
         </label>
 
@@ -403,15 +423,17 @@ export function EmployeeDialog({
             onChange={(event) => set("notes", event.target.value)}
             rows={2}
           />
+          <FieldError control={fm.control} name="notes" />
         </div>
 
+        <FormErrorSummary control={fm.control} names={["grade","registrationNo"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertEmployee({
                   id: defaults?.id ?? null,
@@ -443,13 +465,13 @@ export function EmployeeDialog({
                   notes: form.notes || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Check />}
@@ -465,7 +487,7 @@ export function ShiftDialog({ trigger }: { trigger?: React.ReactNode }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(shiftSchema, { defaultValues: {
     code: "MORNING",
     name: "Morning",
     startMinute: 480,
@@ -473,7 +495,8 @@ export function ShiftDialog({ trigger }: { trigger?: React.ReactNode }) {
     breakMinutes: 30,
     graceMinutes: 10,
     isNight: false,
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -498,6 +521,7 @@ export function ShiftDialog({ trigger }: { trigger?: React.ReactNode }) {
               value={form.code}
               onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })}
             />
+            <FieldError control={fm.control} name="code" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Name</Label>
@@ -505,6 +529,7 @@ export function ShiftDialog({ trigger }: { trigger?: React.ReactNode }) {
               value={form.name}
               onChange={(event) => setForm({ ...form, name: event.target.value })}
             />
+            <FieldError control={fm.control} name="name" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Starts</Label>
@@ -533,6 +558,7 @@ export function ShiftDialog({ trigger }: { trigger?: React.ReactNode }) {
               value={form.breakMinutes}
               onChange={(event) => setForm({ ...form, breakMinutes: Number(event.target.value) })}
             />
+            <FieldError control={fm.control} name="breakMinutes" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Grace (minutes)</Label>
@@ -541,6 +567,7 @@ export function ShiftDialog({ trigger }: { trigger?: React.ReactNode }) {
               value={form.graceMinutes}
               onChange={(event) => setForm({ ...form, graceMinutes: Number(event.target.value) })}
             />
+            <FieldError control={fm.control} name="graceMinutes" />
           </div>
         </div>
         <label className="flex items-center gap-2 text-sm">
@@ -550,25 +577,27 @@ export function ShiftDialog({ trigger }: { trigger?: React.ReactNode }) {
             onChange={(event) => setForm({ ...form, isNight: event.target.checked })}
             className="size-4 rounded border-input"
           />
+          <FieldError control={fm.control} name="isNight" />
           Night shift
         </label>
+        <FormErrorSummary control={fm.control} names={["startMinute","endMinute"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertShift(form)
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Shift saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Check />} Save shift
@@ -602,14 +631,15 @@ export function RosterDialog({
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
   const today = new Date().toISOString().slice(0, 10)
-  const [form, setForm] = useState({
+  const fm = useZodForm(rosterEntrySchema, { defaultValues: {
     employeeId: employees[0]?.id ?? NONE,
     shiftId: shifts[0]?.id ?? NONE,
     departmentId: NONE,
     fromDate: today,
     days: 1,
     note: "",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -646,6 +676,7 @@ export function RosterDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="employeeId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Shift</Label>
@@ -661,6 +692,7 @@ export function RosterDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="shiftId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Department</Label>
@@ -680,6 +712,7 @@ export function RosterDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="departmentId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Starting</Label>
@@ -700,13 +733,14 @@ export function RosterDialog({
             />
           </div>
         </div>
+        <FormErrorSummary control={fm.control} names={["note"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const dates: string[] = []
                 const start = new Date(`${form.fromDate}T00:00:00.000Z`)
@@ -721,13 +755,13 @@ export function RosterDialog({
                   note: form.note || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Rostered")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <CalendarPlus />} Roster
@@ -756,13 +790,14 @@ export function MarkAttendanceDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(attendanceSchema, { defaultValues: {
     status: "PRESENT",
     shiftId: shifts[0]?.id ?? NONE,
     checkIn: "09:00",
     checkOut: "17:00",
     note: "",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -796,6 +831,7 @@ export function MarkAttendanceDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="status" />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label className="text-xs">Shift</Label>
@@ -812,6 +848,7 @@ export function MarkAttendanceDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="shiftId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">In</Label>
@@ -830,13 +867,14 @@ export function MarkAttendanceDialog({
             />
           </div>
         </div>
+        <FormErrorSummary control={fm.control} names={["note"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await markAttendance({
                   employeeId,
@@ -848,13 +886,13 @@ export function MarkAttendanceDialog({
                   note: form.note || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Attendance saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <ClipboardCheck />} Save
@@ -871,14 +909,15 @@ export function LeaveTypeDialog({ trigger }: { trigger?: React.ReactNode }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(leaveTypeSchema, { defaultValues: {
     code: "EL",
     name: "Earned leave",
     annualQuota: 18,
     isPaid: true,
     allowHalfDay: true,
     maxConsecutive: 15,
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -904,6 +943,7 @@ export function LeaveTypeDialog({ trigger }: { trigger?: React.ReactNode }) {
               value={form.code}
               onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })}
             />
+            <FieldError control={fm.control} name="code" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Name</Label>
@@ -911,6 +951,7 @@ export function LeaveTypeDialog({ trigger }: { trigger?: React.ReactNode }) {
               value={form.name}
               onChange={(event) => setForm({ ...form, name: event.target.value })}
             />
+            <FieldError control={fm.control} name="name" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Annual quota</Label>
@@ -919,6 +960,7 @@ export function LeaveTypeDialog({ trigger }: { trigger?: React.ReactNode }) {
               value={form.annualQuota}
               onChange={(event) => setForm({ ...form, annualQuota: Number(event.target.value) })}
             />
+            <FieldError control={fm.control} name="annualQuota" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Max consecutive</Label>
@@ -927,6 +969,7 @@ export function LeaveTypeDialog({ trigger }: { trigger?: React.ReactNode }) {
               value={form.maxConsecutive}
               onChange={(event) => setForm({ ...form, maxConsecutive: Number(event.target.value) })}
             />
+            <FieldError control={fm.control} name="maxConsecutive" />
           </div>
         </div>
         <div className="flex flex-wrap gap-4 text-sm">
@@ -937,6 +980,7 @@ export function LeaveTypeDialog({ trigger }: { trigger?: React.ReactNode }) {
               onChange={(event) => setForm({ ...form, isPaid: event.target.checked })}
               className="size-4 rounded border-input"
             />
+            <FieldError control={fm.control} name="isPaid" />
             Paid
           </label>
           <label className="flex items-center gap-2">
@@ -946,6 +990,7 @@ export function LeaveTypeDialog({ trigger }: { trigger?: React.ReactNode }) {
               onChange={(event) => setForm({ ...form, allowHalfDay: event.target.checked })}
               className="size-4 rounded border-input"
             />
+            <FieldError control={fm.control} name="allowHalfDay" />
             Half days allowed
           </label>
         </div>
@@ -955,7 +1000,7 @@ export function LeaveTypeDialog({ trigger }: { trigger?: React.ReactNode }) {
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertLeaveType({
                   code: form.code,
@@ -968,13 +1013,13 @@ export function LeaveTypeDialog({ trigger }: { trigger?: React.ReactNode }) {
                   isActive: true,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Leave type saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Check />} Save type
@@ -1000,7 +1045,7 @@ export function ApplyLeaveDialog({
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
   const today = new Date().toISOString().slice(0, 10)
-  const [form, setForm] = useState({
+  const fm = useZodForm(leaveRequestSchema, { defaultValues: {
     employeeId: defaultEmployeeId ?? employees[0]?.id ?? NONE,
     leaveTypeId: leaveTypes[0]?.id ?? NONE,
     fromDate: today,
@@ -1008,7 +1053,8 @@ export function ApplyLeaveDialog({
     isHalfDay: false,
     reason: "",
     contactNumber: "",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -1044,6 +1090,7 @@ export function ApplyLeaveDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="employeeId" />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label className="text-xs">Leave type</Label>
@@ -1062,6 +1109,7 @@ export function ApplyLeaveDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="leaveTypeId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">From</Label>
@@ -1076,6 +1124,7 @@ export function ApplyLeaveDialog({
                 })
               }
             />
+            <FieldError control={fm.control} name="fromDate" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">To</Label>
@@ -1084,6 +1133,7 @@ export function ApplyLeaveDialog({
               value={form.toDate}
               onChange={(event) => setForm({ ...form, toDate: event.target.value })}
             />
+            <FieldError control={fm.control} name="toDate" />
           </div>
         </div>
         <label className="flex items-center gap-2 text-sm">
@@ -1093,6 +1143,7 @@ export function ApplyLeaveDialog({
             onChange={(event) => setForm({ ...form, isHalfDay: event.target.checked })}
             className="size-4 rounded border-input"
           />
+          <FieldError control={fm.control} name="isHalfDay" />
           Half day (single date only)
         </label>
         <div className="space-y-1.5">
@@ -1102,14 +1153,16 @@ export function ApplyLeaveDialog({
             rows={2}
             onChange={(event) => setForm({ ...form, reason: event.target.value })}
           />
+          <FieldError control={fm.control} name="reason" />
         </div>
+        <FormErrorSummary control={fm.control} names={["contactNumber"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await applyLeaveAction({
                   employeeId: form.employeeId,
@@ -1121,13 +1174,13 @@ export function ApplyLeaveDialog({
                   contactNumber: form.contactNumber || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Applied")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Check />} Apply
@@ -1148,20 +1201,26 @@ export function LeaveDecisionButtons({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
-  const [decision, setDecision] = useState<"APPROVED" | "REJECTED">("APPROVED")
-  const [note, setNote] = useState("")
+  const fm = useZodForm(leaveDecisionSchema, {
+    defaultValues: {
+      decision: "APPROVED" as "APPROVED" | "REJECTED",
+      note: "",
+    },
+  })
+  const [decision, setDecision] = useField(fm, "decision")
+  const [note, setNote] = useField(fm, "note")
 
-  const run = (choice: "APPROVED" | "REJECTED", withNote: string) =>
+  const run = (choice: "APPROVED" | "REJECTED", withNote: string) => fm.handleSubmit(() => ((choice: "APPROVED" | "REJECTED", withNote: string) =>
     startTransition(async () => {
       const result = await decideLeave({ requestId, decision: choice, note: withNote || null })
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(result.message ?? "Decided")
       setOpen(false)
       router.refresh()
-    })
+    }))(choice, withNote))()
 
   return (
     <>
@@ -1188,6 +1247,7 @@ export function LeaveDecisionButtons({
             <DialogDescription>The employee sees this note on their request.</DialogDescription>
           </DialogHeader>
           <Textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} />
+          <FieldError control={fm.control} name="note" />
           <DialogFooter>
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancel
@@ -1218,16 +1278,20 @@ export function SalaryStructureDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().slice(0, 10))
-  const [lines, setLines] = useState(
-    existing && existing.length > 0
+  const fm = useZodForm(salaryStructureSchema, {
+    defaultValues: {
+      effectiveFrom: new Date().toISOString().slice(0, 10),
+      lines: existing && existing.length > 0
       ? existing.map((line) => ({ ...line }))
       : [
           { code: "BASIC", name: "Basic pay", kind: "EARNING", amount: 40000 },
           { code: "HRA", name: "House rent allowance", kind: "EARNING", amount: 16000 },
           { code: "SPECIAL", name: "Special allowance", kind: "EARNING", amount: 8000 },
-        ]
-  )
+        ],
+    },
+  })
+  const [effectiveFrom, setEffectiveFrom] = useField(fm, "effectiveFrom")
+  const [lines, setLines] = useField(fm, "lines")
 
   const gross = lines
     .filter((line) => line.kind === "EARNING")
@@ -1258,6 +1322,7 @@ export function SalaryStructureDialog({
             value={effectiveFrom}
             onChange={(event) => setEffectiveFrom(event.target.value)}
           />
+          <FieldError control={fm.control} name="effectiveFrom" />
         </div>
 
         <div className="space-y-2">
@@ -1330,13 +1395,14 @@ export function SalaryStructureDialog({
           Monthly gross <span className="font-semibold">₹{gross.toLocaleString("en-IN")}</span>
         </p>
 
+        <FormErrorSummary control={fm.control} names={["lines"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertSalaryStructure({
                   employeeId,
@@ -1350,13 +1416,13 @@ export function SalaryStructureDialog({
                   })),
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Structure saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Check />} Save revision
@@ -1371,8 +1437,14 @@ export function RunPayrollDialog({ trigger }: { trigger?: React.ReactNode }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7))
-  const [notes, setNotes] = useState("")
+  const fm = useZodForm(payrollRunSchema, {
+    defaultValues: {
+      period: new Date().toISOString().slice(0, 7),
+      notes: "",
+    },
+  })
+  const [period, setPeriod] = useField(fm, "period")
+  const [notes, setNotes] = useField(fm, "notes")
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -1395,10 +1467,12 @@ export function RunPayrollDialog({ trigger }: { trigger?: React.ReactNode }) {
           <div className="space-y-1.5">
             <Label className="text-xs">Pay month</Label>
             <Input type="month" value={period} onChange={(event) => setPeriod(event.target.value)} />
+            <FieldError control={fm.control} name="period" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Note</Label>
             <Input value={notes} onChange={(event) => setNotes(event.target.value)} />
+            <FieldError control={fm.control} name="notes" />
           </div>
         </div>
         <DialogFooter>
@@ -1407,17 +1481,17 @@ export function RunPayrollDialog({ trigger }: { trigger?: React.ReactNode }) {
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await processPayroll({ period, notes: notes || null })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Payroll computed")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Play />} Compute
@@ -1474,7 +1548,8 @@ export function HolidayDialog({ trigger }: { trigger?: React.ReactNode }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({ date: new Date().toISOString().slice(0, 10), name: "" })
+  const fm = useZodForm(holidaySchema, { defaultValues: { date: new Date().toISOString().slice(0, 10), name: "" } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -1498,6 +1573,7 @@ export function HolidayDialog({ trigger }: { trigger?: React.ReactNode }) {
               value={form.date}
               onChange={(event) => setForm({ ...form, date: event.target.value })}
             />
+            <FieldError control={fm.control} name="date" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Name</Label>
@@ -1505,6 +1581,7 @@ export function HolidayDialog({ trigger }: { trigger?: React.ReactNode }) {
               value={form.name}
               onChange={(event) => setForm({ ...form, name: event.target.value })}
             />
+            <FieldError control={fm.control} name="name" />
           </div>
         </div>
         <DialogFooter>
@@ -1513,7 +1590,7 @@ export function HolidayDialog({ trigger }: { trigger?: React.ReactNode }) {
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertHoliday({
                   date: form.date,
@@ -1521,13 +1598,13 @@ export function HolidayDialog({ trigger }: { trigger?: React.ReactNode }) {
                   isOptional: false,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Holiday saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Check />} Save
@@ -1535,5 +1612,38 @@ export function HolidayDialog({ trigger }: { trigger?: React.ReactNode }) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+export function WithdrawLeaveButton({
+  requestId,
+  requestNo,
+}: {
+  requestId: string
+  requestNo: string
+}) {
+  const router = useRouter()
+  const [isPending, startTransition] = useTransition()
+  return (
+    <Button
+      size="xs"
+      variant="ghost"
+      className="text-muted-foreground"
+      disabled={isPending}
+      onClick={() =>
+        startTransition(async () => {
+          if (!window.confirm(`Withdraw leave request ${requestNo}?`)) return
+          const result = await cancelLeave({ id: requestId })
+          if (!result.ok) {
+            toast.error(result.error)
+            return
+          }
+          toast.success(result.message ?? "Withdrawn")
+          router.refresh()
+        })
+      }
+    >
+      {isPending ? <Loader2 className="animate-spin" /> : <Undo2 />} Withdraw
+    </Button>
   )
 }

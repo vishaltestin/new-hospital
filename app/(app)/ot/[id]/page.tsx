@@ -22,7 +22,8 @@ import {
   SurgeryActions,
 } from "@/components/ot/ot-forms"
 import { requirePermission } from "@/lib/rbac/guard"
-import { getSurgicalCase, listOtStaff } from "@/lib/queries/ot"
+import { getSurgicalCase, listOtStaff, listTheatres } from "@/lib/queries/ot"
+import { RescheduleSurgeryDialog } from "@/components/ot/reschedule-surgery-dialog"
 import { calculateAge, formatDateTime, formatRelative } from "@/lib/format"
 import { minutesSince } from "@/lib/criticalcare/rules"
 
@@ -32,7 +33,11 @@ export const dynamic = "force-dynamic"
 export default async function SurgicalCasePage({ params }: { params: Promise<{ id: string }> }) {
   const context = await requirePermission("ot:read", { nextPath: "/ot" })
   const { id } = await params
-  const [surgery, staff] = await Promise.all([getSurgicalCase(context, id), listOtStaff(context)])
+  const [surgery, staff, theatres] = await Promise.all([
+    getSurgicalCase(context, id),
+    listOtStaff(context),
+    listTheatres(context),
+  ])
   if (!surgery) notFound()
 
   const canManage = context.permissions.includes("ot:manage")
@@ -65,6 +70,21 @@ export default async function SurgicalCasePage({ params }: { params: Promise<{ i
                   <BedDouble /> {surgery.admission.admissionNo}
                 </Link>
               </Button>
+            ) : null}
+            {canSchedule && (surgery.status === "SCHEDULED" || surgery.status === "REQUESTED") ? (
+              <RescheduleSurgeryDialog
+                caseId={surgery.id}
+                caseNo={surgery.caseNo}
+                plannedStartISO={surgery.plannedStart.toISOString()}
+                estimatedMinutes={surgery.estimatedMinutes}
+                theatreId={surgery.theatreId}
+                theatres={theatres.map((theatre) => ({
+                  id: theatre.id,
+                  code: theatre.code,
+                  name: theatre.name,
+                  isActive: theatre.isActive,
+                }))}
+              />
             ) : null}
             {canManage ? (
               <SurgeryActions
@@ -150,7 +170,7 @@ export default async function SurgicalCasePage({ params }: { params: Promise<{ i
               <Field label="Booked by" value={surgery.createdBy?.name ?? "—"} />
               {surgery.notes ? (
                 <div className="col-span-2">
-                  <p className="text-muted-foreground text-[10px] uppercase">Notes</p>
+                  <p className="text-muted-foreground text-xs">Notes</p>
                   <p className="whitespace-pre-wrap">{surgery.notes}</p>
                 </div>
               ) : null}
@@ -205,7 +225,7 @@ export default async function SurgicalCasePage({ params }: { params: Promise<{ i
                 <Field label="Recorded by" value={surgery.postOp.recordedBy?.name ?? "—"} />
                 {surgery.postOp.notes ? (
                   <div className="col-span-2">
-                    <p className="text-muted-foreground text-[10px] uppercase">Notes</p>
+                    <p className="text-muted-foreground text-xs">Notes</p>
                     <p className="whitespace-pre-wrap">{surgery.postOp.notes}</p>
                   </div>
                 ) : null}
@@ -337,7 +357,7 @@ export default async function SurgicalCasePage({ params }: { params: Promise<{ i
 function Field({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div>
-      <p className="text-muted-foreground text-[10px] uppercase">{label}</p>
+      <p className="text-muted-foreground text-xs">{label}</p>
       <p className={`whitespace-pre-wrap ${mono ? "font-mono text-[11px]" : ""}`}>{value}</p>
     </div>
   )

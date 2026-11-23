@@ -27,7 +27,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form"
-import { createPatient } from "@/lib/actions/patients"
+import { createPatient, updatePatient } from "@/lib/actions/patients"
 import {
   BLOOD_GROUP_LABELS,
   GENDER_LABELS,
@@ -35,40 +35,68 @@ import {
   type PatientCreateInput,
 } from "@/lib/validation/patient"
 
-export function PatientForm({ nextMrn }: { nextMrn: string }) {
+const EMPTY_VALUES: PatientCreateInput = {
+  firstName: "",
+  middleName: "",
+  lastName: "",
+  dateOfBirth: "",
+  gender: "UNDISCLOSED",
+  bloodGroup: "UNKNOWN",
+  phone: "",
+  email: "",
+  addressLine1: "",
+  city: "",
+  state: "",
+  postalCode: "",
+  nationalIdType: "",
+  nationalId: "",
+  emergencyContactName: "",
+  emergencyContactRelation: "",
+  emergencyContactPhone: "",
+  notes: "",
+  tags: "",
+}
+
+export type PatientFormProps =
+  | { mode?: "create"; nextMrn: string }
+  | {
+      mode: "edit"
+      patientId: string
+      mrn: string
+      initialValues: Partial<Record<keyof PatientCreateInput, string | null>>
+    }
+
+export function PatientForm(props: PatientFormProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null)
+  const isEdit = props.mode === "edit"
+
+  const defaultValues: PatientCreateInput = isEdit
+    ? (Object.fromEntries(
+        Object.entries(EMPTY_VALUES).map(([key, fallback]) => [
+          key,
+          props.initialValues[key as keyof PatientCreateInput] ?? fallback,
+        ])
+      ) as PatientCreateInput)
+    : EMPTY_VALUES
 
   const form = useForm<PatientCreateInput>({
     resolver: zodResolver(
       patientCreateSchema
     ) as Resolver<PatientCreateInput> as never,
-    defaultValues: {
-      firstName: "",
-      middleName: "",
-      lastName: "",
-      gender: "UNDISCLOSED",
-      bloodGroup: "UNKNOWN",
-      phone: "",
-      email: "",
-      addressLine1: "",
-      city: "",
-      state: "",
-      postalCode: "",
-      nationalIdType: "",
-      nationalId: "",
-      emergencyContactName: "",
-      emergencyContactRelation: "",
-      emergencyContactPhone: "",
-      notes: "",
-      tags: "",
-    },
+    defaultValues,
   })
 
   function submit(values: PatientCreateInput, allowDuplicate = false) {
     startTransition(async () => {
-      const result = await createPatient({ ...values, allowDuplicate })
+      // In edit mode every key is sent, so blanks clear the stored value.
+      const payload = Object.fromEntries(
+        Object.entries(values).map(([key, value]) => [key, value ?? ""])
+      ) as PatientCreateInput
+      const result = isEdit
+        ? await updatePatient({ ...payload, id: props.patientId, allowDuplicate } as never)
+        : await createPatient({ ...values, allowDuplicate })
 
       if (!result.ok) {
         if (result.code === "CONFLICT") {
@@ -86,7 +114,7 @@ export function PatientForm({ nextMrn }: { nextMrn: string }) {
         return
       }
 
-      toast.success(result.message ?? "Patient registered")
+      toast.success(result.message ?? (isEdit ? "Record updated" : "Patient registered"))
       router.push(`/patients/${result.data.id}`)
       router.refresh()
     })
@@ -101,7 +129,7 @@ export function PatientForm({ nextMrn }: { nextMrn: string }) {
         {duplicateWarning ? (
           <Alert>
             <TriangleAlert />
-            <AlertTitle>Possible duplicate record</AlertTitle>
+            <AlertTitle>{isEdit ? "Shared phone number" : "Possible duplicate record"}</AlertTitle>
             <AlertDescription className="space-y-2">
               <p>{duplicateWarning}</p>
               <Button
@@ -114,7 +142,7 @@ export function PatientForm({ nextMrn }: { nextMrn: string }) {
                   submit(form.getValues(), true)
                 }}
               >
-                Register anyway
+                {isEdit ? "Save anyway" : "Register anyway"}
               </Button>
             </AlertDescription>
           </Alert>
@@ -124,7 +152,7 @@ export function PatientForm({ nextMrn }: { nextMrn: string }) {
           <div className="mb-4 flex items-baseline justify-between">
             <h2 className="text-sm font-medium">Identity</h2>
             <p className="font-mono text-xs text-muted-foreground">
-              {nextMrn} will be allocated on save
+              {isEdit ? props.mrn : `${props.nextMrn} will be allocated on save`}
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -442,7 +470,13 @@ export function PatientForm({ nextMrn }: { nextMrn: string }) {
           </Button>
           <Button type="submit" disabled={isPending}>
             {isPending ? <Loader2 className="animate-spin" /> : <Save />}
-            {isPending ? "Registering…" : "Register patient"}
+            {isPending
+              ? isEdit
+                ? "Saving…"
+                : "Registering…"
+              : isEdit
+                ? "Save changes"
+                : "Register patient"}
           </Button>
         </div>
       </form>

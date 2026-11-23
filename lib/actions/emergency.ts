@@ -34,6 +34,7 @@ import {
 import { earlyWarningScore, esiScore, needsEscalation } from "@/lib/criticalcare/rules"
 import { markBedForCleaning } from "@/lib/ipd/beds"
 import { createCharge } from "@/lib/billing/charges"
+import { withTx } from "@/lib/db/tx"
 
 function revalidateEr(visitId?: string, patientId?: string) {
   revalidatePath("/emergency")
@@ -108,7 +109,7 @@ export const registerErVisit = protectedAction<
     }
   }
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await withTx(async (tx) => {
     const erSequence = await consumeSequence(tx, "emergency.visit")
     const encounterSequence = await consumeSequence(tx, "emr.encounter")
 
@@ -228,7 +229,7 @@ export const triageErVisit = protectedAction<
   const hasVitals = Object.values(vitalValues).some((value) => value !== null)
   const warning = hasVitals ? earlyWarningScore({ ...vitalValues, confused: false }) : null
 
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await withTx(async (tx) => {
     const row = await tx.emergencyVisit.update({
       where: { id: visit.id },
       data: {
@@ -359,7 +360,7 @@ export const disposeErVisit = protectedAction<
     })
   }
 
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     await tx.emergencyVisit.update({
       where: { id: visit.id },
       data: {
@@ -402,7 +403,7 @@ export const markErLeftWithoutBeingSeen = protectedAction<unknown, { id: string 
       return actionError("This attendance already has a disposition.", { code: "CONFLICT" })
     }
 
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.emergencyVisit.update({
         where: { id: visit.id },
         data: {

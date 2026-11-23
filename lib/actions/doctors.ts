@@ -7,9 +7,11 @@ import { prisma } from "@/lib/prisma"
 import { actionError, actionOk, fromZodError } from "@/lib/result"
 import {
   doctorProfileSchema,
+  doctorProfileUpdateSchema,
   doctorScheduleSchema,
   scheduleExceptionSchema,
   type DoctorProfileInput,
+  type DoctorProfileUpdateInput,
   type DoctorScheduleInput,
   type ScheduleExceptionInput,
 } from "@/lib/validation/appointment"
@@ -81,36 +83,55 @@ export const createDoctorProfile = protectedAction<
 })
 
 export const updateDoctorProfile = protectedAction<
-  {
-    doctorProfileId: string
-    departmentId?: string
-    consultantFee?: number
-    consultationFee: number
-    followUpFee: number
-    slotMinutes: number
-    isAcceptingAppointments: boolean
-    registrationNo?: string
-    qualifications?: string
-    speciality?: string
-  },
+  DoctorProfileUpdateInput,
   null
->("doctor:manage", async (_context, input) => {
+>("doctor:manage", async (context, input) => {
+  const parsed = doctorProfileUpdateSchema.safeParse(input)
+  if (!parsed.success) return fromZodError(parsed.error)
+  const data = parsed.data
+
+  const doctor = await prisma.doctorProfile.findFirst({
+    where: {
+      id: data.doctorProfileId,
+      facility: { organizationId: context.organizationId ?? "" },
+    },
+    select: { id: true },
+  })
+  if (!doctor) return actionError("Doctor not found.", { code: "NOT_FOUND" })
+
+  if (data.departmentId) {
+    const department = await prisma.department.findFirst({
+      where: {
+        id: data.departmentId,
+        facility: { organizationId: context.organizationId ?? "" },
+      },
+      select: { id: true },
+    })
+    if (!department)
+      return actionError("Choose a valid department.", {
+        code: "VALIDATION",
+        fieldErrors: { departmentId: ["Choose a valid department"] },
+      })
+  }
+
   await prisma.doctorProfile.update({
-    where: { id: input.doctorProfileId },
+    where: { id: doctor.id },
     data: {
-      departmentId: input.departmentId || null,
-      consultationFee: input.consultationFee,
-      followUpFee: input.followUpFee,
-      slotMinutes: input.slotMinutes,
-      isAcceptingAppointments: input.isAcceptingAppointments,
-      registrationNo: input.registrationNo || null,
-      qualifications: input.qualifications || null,
-      speciality: input.speciality || null,
+      departmentId: data.departmentId || null,
+      consultationFee: data.consultationFee,
+      followUpFee: data.followUpFee,
+      slotMinutes: data.slotMinutes,
+      isAcceptingAppointments: data.isActive && data.isAcceptingAppointments,
+      isActive: data.isActive,
+      registrationNo: data.registrationNo || null,
+      qualifications: data.qualifications || null,
+      speciality: data.speciality || null,
     },
   })
 
   revalidatePath("/doctors")
-  revalidatePath(`/doctors/${input.doctorProfileId}`)
+  revalidatePath(`/doctors/${doctor.id}`)
+  revalidatePath("/appointments")
   return actionOk(null, "Doctor profile updated.")
 })
 

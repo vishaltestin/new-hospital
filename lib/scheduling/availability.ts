@@ -139,6 +139,8 @@ export async function getDoctorDayAvailability(
     exceptions: slotExceptions,
     bookings,
     nowMinute: isToday ? currentMinutes(timezone) : null,
+    defaultSlotMinutes: doctor.slotMinutes,
+    defaultMaxPatients: doctor.maxPatientsPerSlot,
   })
 
   const hasFullDayLeave = exceptions.some(

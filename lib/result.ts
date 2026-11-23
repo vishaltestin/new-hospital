@@ -21,6 +21,8 @@ export type ActionErrorCode =
   | "NOT_FOUND"
   | "CONFLICT"
   | "RATE_LIMITED"
+  | "TWO_FACTOR_REQUIRED"
+  | "UNAVAILABLE"
   | "INTERNAL"
 
 export function actionOk<T>(data: T, message?: string): ActionResult<T> {

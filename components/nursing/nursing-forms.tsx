@@ -41,6 +41,9 @@ import {
   recordIntakeOutput,
   scheduleMar,
 } from "@/lib/actions/nursing"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
+import { marChartSchema, intakeOutputSchema, handoverSchema } from "@/lib/validation/criticalcare"
 
 type Person = { id: string; name: string }
 type Admission = {
@@ -99,10 +102,18 @@ export function ChartDoseDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [status, setStatus] = useState("GIVEN")
-  const [reason, setReason] = useState("")
-  const [batchNo, setBatchNo] = useState("")
-  const [witnessId, setWitnessId] = useState("none")
+  const fm = useZodForm(marChartSchema, {
+    defaultValues: {
+      status: "GIVEN",
+      reason: "",
+      batchNo: "",
+      witnessId: "none",
+    },
+  })
+  const [status, setStatus] = useField(fm, "status")
+  const [reason, setReason] = useField(fm, "reason")
+  const [batchNo, setBatchNo] = useField(fm, "batchNo")
+  const [witnessId, setWitnessId] = useField(fm, "witnessId")
 
   const needsReason = status !== "GIVEN"
 
@@ -141,6 +152,7 @@ export function ChartDoseDialog({
                 <SelectItem value="MISSED">Missed</SelectItem>
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="status" />
           </div>
 
           <div className="space-y-1.5">
@@ -153,12 +165,14 @@ export function ChartDoseDialog({
               onChange={(event) => setReason(event.target.value)}
               placeholder={needsReason ? "Patient nil by mouth for theatre" : "Tolerated well"}
             />
+            <FieldError control={fm.control} name="reason" />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label className="text-xs">Batch</Label>
               <Input value={batchNo} onChange={(event) => setBatchNo(event.target.value)} />
+              <FieldError control={fm.control} name="batchNo" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">
@@ -177,6 +191,7 @@ export function ChartDoseDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="witnessId" />
             </div>
           </div>
         </div>
@@ -187,11 +202,9 @@ export function ChartDoseDialog({
           </Button>
           <Button
             disabled={
-              isPending ||
-              (needsReason && reason.trim().length < 3) ||
-              (controlled && witnessId === "none")
+              isPending
             }
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await chartAdministration({
                   administrationId,
@@ -201,13 +214,13 @@ export function ChartDoseDialog({
                   witnessId: witnessId === "none" ? null : witnessId,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Chart updated")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <CheckCheck />}
@@ -231,11 +244,19 @@ export function IntakeOutputDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [admissionId, setAdmissionId] = useState(defaultAdmissionId ?? "")
-  const [type, setType] = useState("INTAKE")
-  const [category, setCategory] = useState("")
+  const fm = useZodForm(intakeOutputSchema, {
+    defaultValues: {
+      admissionId: defaultAdmissionId ?? "",
+      type: "INTAKE",
+      category: "",
+      notes: "",
+    },
+  })
+  const [admissionId, setAdmissionId] = useField(fm, "admissionId")
+  const [type, setType] = useField(fm, "type")
+  const [category, setCategory] = useField(fm, "category")
   const [volume, setVolume] = useState("")
-  const [notes, setNotes] = useState("")
+  const [notes, setNotes] = useField(fm, "notes")
 
   const chosen = admissions.find((admission) => admission.id === admissionId)
 
@@ -272,6 +293,7 @@ export function IntakeOutputDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="admissionId" />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -285,6 +307,7 @@ export function IntakeOutputDialog({
                   <SelectItem value="OUTPUT">Output</SelectItem>
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="type" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Volume (mL)</Label>
@@ -302,10 +325,12 @@ export function IntakeOutputDialog({
               onChange={(event) => setCategory(event.target.value)}
               placeholder={type === "INTAKE" ? "Oral fluids, IV normal saline" : "Urine, drain"}
             />
+            <FieldError control={fm.control} name="category" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Notes</Label>
             <Textarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} />
+            <FieldError control={fm.control} name="notes" />
           </div>
         </div>
         <DialogFooter>
@@ -313,8 +338,8 @@ export function IntakeOutputDialog({
             Cancel
           </Button>
           <Button
-            disabled={isPending || !admissionId || !chosen || category.trim().length < 2 || !volume}
-            onClick={() =>
+            disabled={isPending || !chosen || !volume}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 if (!chosen) return
                 const result = await recordIntakeOutput({
@@ -326,7 +351,7 @@ export function IntakeOutputDialog({
                   notes: notes || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Recorded")
@@ -335,7 +360,7 @@ export function IntakeOutputDialog({
                 setVolume("")
                 setNotes("")
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Droplets />}
@@ -388,7 +413,7 @@ export function HandoverDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(handoverSchema, { defaultValues: {
     wardId: defaultWardId ?? (wards[0]?.id ?? ""),
     shift: "EVENING",
     toUserId: "none",
@@ -396,7 +421,8 @@ export function HandoverDialog({
     sickPatients: "",
     pendingTasks: "",
     bedStatusNote: "",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -434,6 +460,7 @@ export function HandoverDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="wardId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Shift</Label>
@@ -452,6 +479,7 @@ export function HandoverDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="shift" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">To</Label>
@@ -471,6 +499,7 @@ export function HandoverDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="toUserId" />
             </div>
           </div>
           <div className="space-y-1.5">
@@ -481,6 +510,7 @@ export function HandoverDialog({
               onChange={(event) => setForm({ ...form, summary: event.target.value })}
               placeholder="Bed-by-bed: who is unstable, what changed, what the next shift must chase."
             />
+            <FieldError control={fm.control} name="summary" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Sick patients</Label>
@@ -489,6 +519,7 @@ export function HandoverDialog({
               value={form.sickPatients}
               onChange={(event) => setForm({ ...form, sickPatients: event.target.value })}
             />
+            <FieldError control={fm.control} name="sickPatients" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Pending tasks</Label>
@@ -497,6 +528,7 @@ export function HandoverDialog({
               value={form.pendingTasks}
               onChange={(event) => setForm({ ...form, pendingTasks: event.target.value })}
             />
+            <FieldError control={fm.control} name="pendingTasks" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Bed status</Label>
@@ -505,6 +537,7 @@ export function HandoverDialog({
               onChange={(event) => setForm({ ...form, bedStatusNote: event.target.value })}
               placeholder="6 free, 2 cleaning, 1 blocked for isolation"
             />
+            <FieldError control={fm.control} name="bedStatusNote" />
           </div>
         </div>
         <DialogFooter>
@@ -512,8 +545,8 @@ export function HandoverDialog({
             Cancel
           </Button>
           <Button
-            disabled={isPending || form.summary.trim().length < 10}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await createHandover({
                   wardId: form.wardId || null,
@@ -525,13 +558,13 @@ export function HandoverDialog({
                   bedStatusNote: form.bedStatusNote || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Handover written")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <ClipboardList />}

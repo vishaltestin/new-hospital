@@ -177,6 +177,9 @@ export interface DateRange {
   toISO: string
 }
 
+/** Longest period a report or export may cover in one request. */
+export const MAX_RANGE_DAYS = 366
+
 /** Defaults to the last 30 days when the caller supplies nothing usable. */
 export function resolveRange(
   fromISO: string | undefined,
@@ -188,10 +191,15 @@ export function resolveRange(
   const valid = (value?: string) =>
     Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value)) &&
     !Number.isNaN(new Date(`${value}T00:00:00.000Z`).getTime())
-  const to = valid(toISO) ? toISO! : iso(now)
-  const from = valid(fromISO)
+  let to = valid(toISO) ? toISO! : iso(now)
+  let from = valid(fromISO)
     ? fromISO!
     : iso(new Date(new Date(`${to}T00:00:00.000Z`).getTime() - 29 * 86_400_000))
+  // A reversed range is a typo, not an empty report.
+  if (from > to) [from, to] = [to, from]
+  // Cap at one year so a single request can never scan the whole history.
+  const earliest = iso(new Date(new Date(`${to}T00:00:00.000Z`).getTime() - (MAX_RANGE_DAYS - 1) * 86_400_000))
+  if (from < earliest) from = earliest
   return {
     from: new Date(`${from}T00:00:00.000Z`),
     to: new Date(`${to}T23:59:59.999Z`),

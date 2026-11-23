@@ -7,6 +7,7 @@ import { currentActor } from "@/lib/audit/context"
 const REDACTED_FIELDS = new Set([
   "passwordHash",
   "twoFactorSecret",
+  "twoFactorRecoveryCodes",
   "nationalId",
   "tokenHash",
   "access_token",

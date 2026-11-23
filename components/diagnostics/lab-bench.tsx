@@ -39,6 +39,10 @@ import {
 import { formatReference } from "@/lib/diagnostics/results"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { DataGrid } from "@/components/data-grid"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
+import { sampleCollectionSchema, cancelOrderSchema } from "@/lib/validation/diagnostics"
 
 export interface ResultItem {
   id: string
@@ -148,110 +152,116 @@ export function ResultEntry({
 
   return (
     <div className="space-y-3">
-      <div className="overflow-hidden rounded-md border">
-        <table className="w-full text-xs">
-          <thead className="bg-muted/50 text-muted-foreground">
-            <tr>
-              <th className="px-2.5 py-2 text-left font-medium">Test</th>
-              <th className="px-2.5 py-2 text-left font-medium">Reference</th>
-              <th className="px-2.5 py-2 text-left font-medium">Result</th>
-              <th className="px-2.5 py-2 text-left font-medium">Flag</th>
-              <th className="px-2.5 py-2 text-left font-medium">Entered</th>
-              <th className="px-2.5 py-2" />
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {items.map((item) => {
-              const entry = draft[item.id]
-              const locked =
-                item.status === "VERIFIED" || item.status === "CANCELLED"
-              return (
-                <tr key={item.id} className={cn(locked && "bg-muted/30")}>
-                  <td className="px-2.5 py-2">
-                    <p className="font-medium">{item.testName}</p>
-                    <p className="font-mono text-[10px] text-muted-foreground">
-                      {item.testCode}
-                    </p>
-                  </td>
-                  <td className="px-2.5 py-2 text-muted-foreground tabular-nums">
-                    {formatReference({
-                      refLow: item.refLow,
-                      refHigh: item.refHigh,
-                      refText: item.refText,
-                    })}
-                    {item.unit ? (
-                      <span className="ml-1">{item.unit}</span>
-                    ) : null}
-                  </td>
-                  <td className="px-2.5 py-2">
-                    {locked ? (
-                      <span
-                        className={cn(
-                          "tabular-nums",
-                          item.flag?.startsWith("CRITICAL") &&
-                            "font-semibold text-destructive"
-                        )}
-                      >
-                        {item.resultKind === "NUMERIC"
-                          ? (item.value ?? "—")
-                          : (item.valueText ?? "—")}
-                      </span>
-                    ) : item.resultKind === "NUMERIC" ? (
-                      <Input
-                        value={entry.value}
-                        onChange={(event) =>
-                          update(item.id, "value", event.target.value)
-                        }
-                        inputMode="decimal"
-                        className="h-7 w-24 tabular-nums"
-                        placeholder="—"
-                        disabled={!canResult}
-                      />
-                    ) : (
-                      <Input
-                        value={entry.text}
-                        onChange={(event) =>
-                          update(item.id, "text", event.target.value)
-                        }
-                        className="h-7 w-48"
-                        placeholder="Negative"
-                        disabled={!canResult}
-                      />
-                    )}
-                  </td>
-                  <td className="px-2.5 py-2">
-                    <ResultFlagBadge flag={item.flag} />
-                  </td>
-                  <td className="px-2.5 py-2 text-[10px] text-muted-foreground">
-                    {item.verifiedAt
-                      ? `${formatDateTime(item.verifiedAt)} · ${item.verifiedBy?.name ?? "—"}`
-                      : item.resultedAt
-                        ? `${formatDateTime(item.resultedAt)} · ${item.resultedBy?.name ?? "—"}`
-                        : "—"}
-                  </td>
-                  <td className="px-2.5 py-2 text-right">
-                    {!locked && canResult ? (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() => save(item)}
-                        disabled={isPending}
-                      >
-                        {savingId === item.id ? (
-                          <Loader2 className="animate-spin" />
-                        ) : (
-                          <Save />
-                        )}
-                        Save
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DataGrid
+        columns={[
+          { id: "test", header: "Test", wrap: true },
+          { id: "reference", header: "Reference", wrap: true },
+          { id: "result", header: "Result" },
+          { id: "flag", header: "Flag" },
+          { id: "entered", header: "Entered" },
+          { id: "actions", header: "", align: "right", sortable: false },
+        ]}
+        rows={items.map((item) => {
+          const entry = draft[item.id]
+          const locked =
+            item.status === "VERIFIED" || item.status === "CANCELLED"
+          return {
+            id: String(item.id),
+            className: cn(locked && "bg-muted/30"),
+            cells: {
+              test: (
+                <>
+                  <p className="font-medium">{item.testName}</p>
+                  <p className="font-mono text-[10px] text-muted-foreground">
+                    {item.testCode}
+                  </p>
+                </>
+              ),
+              reference: (
+                <>
+                  {formatReference({
+                    refLow: item.refLow,
+                    refHigh: item.refHigh,
+                    refText: item.refText,
+                  })}
+                  {item.unit ? <span className="ml-1">{item.unit}</span> : null}
+                </>
+              ),
+              result: (
+                <>
+                  {locked ? (
+                    <span
+                      className={cn(
+                        "tabular-nums",
+                        item.flag?.startsWith("CRITICAL") &&
+                          "font-semibold text-destructive"
+                      )}
+                    >
+                      {item.resultKind === "NUMERIC"
+                        ? (item.value ?? "—")
+                        : (item.valueText ?? "—")}
+                    </span>
+                  ) : item.resultKind === "NUMERIC" ? (
+                    <Input
+                      value={entry.value}
+                      onChange={(event) =>
+                        update(item.id, "value", event.target.value)
+                      }
+                      inputMode="decimal"
+                      className="h-7 w-24 tabular-nums"
+                      placeholder="—"
+                      disabled={!canResult}
+                    />
+                  ) : (
+                    <Input
+                      value={entry.text}
+                      onChange={(event) =>
+                        update(item.id, "text", event.target.value)
+                      }
+                      className="h-7 w-48"
+                      placeholder="Negative"
+                      disabled={!canResult}
+                    />
+                  )}
+                </>
+              ),
+              flag: (
+                <>
+                  <ResultFlagBadge flag={item.flag} />
+                </>
+              ),
+              entered: (
+                <>
+                  {item.verifiedAt
+                    ? `${formatDateTime(item.verifiedAt)} · ${item.verifiedBy?.name ?? "—"}`
+                    : item.resultedAt
+                      ? `${formatDateTime(item.resultedAt)} · ${item.resultedBy?.name ?? "—"}`
+                      : "—"}
+                </>
+              ),
+              actions: (
+                <>
+                  {!locked && canResult ? (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => save(item)}
+                      disabled={isPending}
+                    >
+                      {savingId === item.id ? (
+                        <Loader2 className="animate-spin" />
+                      ) : (
+                        <Save />
+                      )}
+                      Save
+                    </Button>
+                  ) : null}
+                </>
+              ),
+            },
+          }
+        })}
+      />
 
       {items.some((item) => item.alerts.length > 0) ? (
         <p className="flex items-center gap-1.5 text-xs text-destructive">
@@ -307,7 +317,12 @@ export function SampleActions({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [rejectOpen, setRejectOpen] = useState(false)
-  const [reason, setReason] = useState("")
+  const fm = useZodForm(sampleCollectionSchema, {
+    defaultValues: {
+      rejectionReason: "",
+    },
+  })
+  const [reason, setReason] = useField(fm, "rejectionReason")
 
   const collectible = status === "PENDING" || status === "COLLECTED"
 
@@ -323,11 +338,11 @@ export function SampleActions({
     })
   }
 
-  function reject() {
+  const reject = fm.handleSubmit(() => {
     startTransition(async () => {
       const result = await collectSample({ orderId, rejectionReason: reason })
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(result.message ?? "Sample rejected")
@@ -335,7 +350,7 @@ export function SampleActions({
       setReason("")
       router.refresh()
     })
-  }
+  })
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -377,6 +392,7 @@ export function SampleActions({
                   onChange={(event) => setReason(event.target.value)}
                   placeholder="Haemolysed sample…"
                 />
+                <FieldError control={fm.control} name="rejectionReason" />
               </div>
               <DialogFooter>
                 <Button variant="ghost" onClick={() => setRejectOpen(false)}>
@@ -385,7 +401,7 @@ export function SampleActions({
                 <Button
                   variant="destructive"
                   onClick={reject}
-                  disabled={isPending || reason.trim().length < 3}
+                  disabled={isPending}
                 >
                   <Ban /> Reject sample
                 </Button>
@@ -403,7 +419,12 @@ export function CancelOrderButton({ orderId }: { orderId: string }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
-  const [reason, setReason] = useState("")
+  const fm = useZodForm(cancelOrderSchema, {
+    defaultValues: {
+      reason: "",
+    },
+  })
+  const [reason, setReason] = useField(fm, "reason")
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -428,6 +449,7 @@ export function CancelOrderButton({ orderId }: { orderId: string }) {
             onChange={(event) => setReason(event.target.value)}
             placeholder="Duplicate request…"
           />
+          <FieldError control={fm.control} name="reason" />
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
@@ -435,18 +457,18 @@ export function CancelOrderButton({ orderId }: { orderId: string }) {
           </Button>
           <Button
             variant="destructive"
-            disabled={isPending || reason.trim().length < 3}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await cancelDiagnosticOrder({ orderId, reason })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Order cancelled")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Trash2 />}

@@ -137,7 +137,7 @@ export default async function SettingsPage() {
               ) : (
                 Object.entries(settingsByGroup).map(([group, items]) => (
                   <div key={group} className="space-y-1">
-                    <p className="text-[11px] text-muted-foreground uppercase">
+                    <p className="text-[11px] text-muted-foreground">
                       {group}
                     </p>
                     {items.map((setting) => (

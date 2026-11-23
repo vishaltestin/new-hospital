@@ -39,6 +39,7 @@ import {
   requisitionSchema,
   vendorSchema,
 } from "@/lib/validation/operations"
+import { withTx } from "@/lib/db/tx"
 
 function revalidateProcurement(extra: string[] = []) {
   revalidatePath("/procurement")
@@ -113,7 +114,7 @@ export const createRequisition = protectedAction<unknown, { id: string; requisit
       return actionError("One of the items no longer exists.", { code: "NOT_FOUND" })
     }
 
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await withTx(async (tx) => {
       const sequence = await consumeSequence(tx as unknown as Tx, "procurement.requisition")
       const requisition = await tx.purchaseRequisition.create({
         data: {
@@ -239,7 +240,7 @@ export const createPurchaseOrder = protectedAction<
 
   const totals = purchaseOrderTotals(data.lines, data.freightAmount)
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await withTx(async (tx) => {
     const sequence = await consumeSequence(tx as unknown as Tx, "procurement.order")
     const order = await tx.purchaseOrder.create({
       data: {
@@ -428,7 +429,7 @@ export const postGoodsReceipt = protectedAction<
     freight: order?.freightAmount ?? 0,
   })
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await withTx(async (tx) => {
     const sequence = await consumeSequence(tx as unknown as Tx, "procurement.grn")
     const receipt = await tx.goodsReceipt.create({
       data: {
@@ -557,7 +558,7 @@ export const reverseGoodsReceipt = protectedAction<unknown, { id: string }>(
     }
 
     try {
-      await prisma.$transaction(async (tx) => {
+      await withTx(async (tx) => {
         for (const line of receipt.lines) {
           const stock = await tx.storeStock.findFirst({
             where: { itemId: line.itemId, locationId: receipt.locationId },

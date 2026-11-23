@@ -103,7 +103,7 @@ export async function getPrescription(context: SessionContext, id: string) {
       },
       encounter: { select: { id: true, encounterNo: true, type: true } },
       admission: { select: { id: true, admissionNo: true, ward: { select: { name: true } } } },
-      prescribedBy: { select: { name: true } },
+      prescribedBy: { select: { id: true, name: true } },
       doctorProfile: { select: { registrationNo: true, user: { select: { name: true } } } },
       items: {
         orderBy: { createdAt: "asc" },

@@ -28,6 +28,7 @@ import {
   storeItemSchema,
   storeLocationSchema,
 } from "@/lib/validation/operations"
+import { withTx } from "@/lib/db/tx"
 
 function revalidateInventory(extra: string[] = []) {
   revalidatePath("/inventory")
@@ -196,7 +197,7 @@ export const recordStockMovement = protectedAction<
   if (!item) return actionError("Item not found.", { code: "NOT_FOUND" })
 
   try {
-    const result = await prisma.$transaction((tx) =>
+    const result = await withTx((tx) =>
       applyMovement(tx as unknown as Tx, {
         facilityId: context.facilityId!,
         itemId: data.itemId,
@@ -238,7 +239,7 @@ export const issueFromStore = protectedAction<unknown, { id: string; issueNo: st
     }
 
     try {
-      const result = await prisma.$transaction(async (tx) => {
+      const result = await withTx(async (tx) => {
         const sequence = await consumeSequence(tx as unknown as Tx, "store.issue")
         const issue = await tx.storeIssue.create({
           data: {

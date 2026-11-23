@@ -26,7 +26,9 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { actOnHousekeepingTask, createHousekeepingTask } from "@/lib/actions/housekeeping"
-import { HOUSEKEEPING_TYPES, HOUSEKEEPING_TYPE_LABELS } from "@/lib/validation/operations"
+import { HOUSEKEEPING_TYPES, HOUSEKEEPING_TYPE_LABELS, housekeepingTaskSchema, housekeepingActionSchema } from "@/lib/validation/operations"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
 
 type Option = { id: string; label: string }
 
@@ -44,12 +46,22 @@ export function NewHousekeepingTaskDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [wardId, setWardId] = useState(wards[0]?.id ?? "none")
-  const [bedId, setBedId] = useState("none")
-  const [type, setType] = useState("DISCHARGE_CLEAN")
-  const [priority, setPriority] = useState("NORMAL")
-  const [assignedToId, setAssignedToId] = useState("none")
-  const [notes, setNotes] = useState("")
+  const fm = useZodForm(housekeepingTaskSchema, {
+    defaultValues: {
+      wardId: wards[0]?.id ?? "none",
+      bedId: "none",
+      type: "DISCHARGE_CLEAN",
+      priority: "NORMAL",
+      assignedToId: "none",
+      notes: "",
+    },
+  })
+  const [wardId, setWardId] = useField(fm, "wardId")
+  const [bedId, setBedId] = useField(fm, "bedId")
+  const [type, setType] = useField(fm, "type")
+  const [priority, setPriority] = useField(fm, "priority")
+  const [assignedToId, setAssignedToId] = useField(fm, "assignedToId")
+  const [notes, setNotes] = useField(fm, "notes")
 
   const wardBeds = beds.filter((bed) => wardId === "none" || bed.wardId === wardId)
 
@@ -94,6 +106,7 @@ export function NewHousekeepingTaskDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="wardId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Bed</Label>
@@ -110,6 +123,7 @@ export function NewHousekeepingTaskDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="bedId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Type</Label>
@@ -125,6 +139,7 @@ export function NewHousekeepingTaskDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="type" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Priority</Label>
@@ -139,6 +154,7 @@ export function NewHousekeepingTaskDialog({
                   <SelectItem value="URGENT">Urgent</SelectItem>
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="priority" />
             </div>
           </div>
 
@@ -157,11 +173,13 @@ export function NewHousekeepingTaskDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="assignedToId" />
           </div>
 
           <div className="space-y-1.5">
             <Label className="text-xs">Note</Label>
             <Input value={notes} onChange={(event) => setNotes(event.target.value)} />
+            <FieldError control={fm.control} name="notes" />
           </div>
         </div>
 
@@ -171,7 +189,7 @@ export function NewHousekeepingTaskDialog({
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await createHousekeepingTask({
                   wardId: wardId === "none" ? null : wardId,
@@ -182,13 +200,13 @@ export function NewHousekeepingTaskDialog({
                   notes: notes || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Job raised")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}
@@ -258,7 +276,12 @@ export function VerifyTaskDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [notes, setNotes] = useState("")
+  const fm = useZodForm(housekeepingActionSchema, {
+    defaultValues: {
+      notes: "",
+    },
+  })
+  const [notes, setNotes] = useField(fm, "notes")
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -280,13 +303,14 @@ export function VerifyTaskDialog({
           onChange={(event) => setNotes(event.target.value)}
           placeholder="Anything the ward should know"
         />
+        <FieldError control={fm.control} name="notes" />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await actOnHousekeepingTask({
                   taskId,
@@ -294,13 +318,13 @@ export function VerifyTaskDialog({
                   notes: notes || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Verified")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <ShieldCheck />}

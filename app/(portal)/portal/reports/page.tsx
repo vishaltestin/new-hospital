@@ -1,4 +1,6 @@
 import type { Metadata } from "next"
+import Link from "next/link"
+import { Printer } from "lucide-react"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { NoPortalRecord, FlagHint } from "@/components/portal/portal-parts"
@@ -9,12 +11,15 @@ import {
   getPortalPatient,
 } from "@/lib/queries/portal"
 import { formatDate, formatDateTime } from "@/lib/format"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "My results" }
 export const dynamic = "force-dynamic"
 
 export default async function PortalReportsPage() {
-  const context = await requirePermission("portal:access", { nextPath: "/portal/reports" })
+  const context = await requirePermission("portal:access", {
+    nextPath: "/portal/reports",
+  })
   const patient = await getPortalPatient(context)
   if (!patient) return <NoPortalRecord />
 
@@ -28,8 +33,8 @@ export default async function PortalReportsPage() {
       <div>
         <h1 className="text-xl font-semibold">Results</h1>
         <p className="text-sm text-muted-foreground">
-          Only results a clinician has signed off appear here. A flagged value is not a diagnosis —
-          take it to your doctor.
+          Only results a clinician has signed off appear here. A flagged value
+          is not a diagnosis — take it to your doctor.
         </p>
       </div>
 
@@ -39,7 +44,9 @@ export default async function PortalReportsPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           {lab.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No verified lab results yet.</p>
+            <p className="text-sm text-muted-foreground">
+              No verified lab results yet.
+            </p>
           ) : (
             lab.map((report) => (
               <div key={report.orderId} className="rounded-md border">
@@ -48,32 +55,59 @@ export default async function PortalReportsPage() {
                     <p className="text-sm font-medium">{report.orderSummary}</p>
                     <p className="text-[11px] text-muted-foreground">
                       {report.orderNo}
-                      {report.orderedBy ? ` · ordered by ${report.orderedBy}` : ""}
+                      {report.orderedBy
+                        ? ` · ordered by ${report.orderedBy}`
+                        : ""}
                     </p>
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    {formatDateTime(report.reportedOn)}
-                  </p>
+                  <div className="flex items-center gap-3">
+                    <p className="text-[11px] text-muted-foreground">
+                      {formatDateTime(report.reportedOn)}
+                    </p>
+                    <Link
+                      href={`/print/lab/${report.orderId}`}
+                      target="_blank"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                    >
+                      <Printer className="size-3.5" /> Print / PDF
+                    </Link>
+                  </div>
                 </div>
-                <table className="w-full text-sm">
-                  <tbody>
-                    {report.items.map((item) => (
-                      <tr key={item.id} className="border-b last:border-0">
-                        <td className="px-3 py-1.5">{item.testName}</td>
-                        <td className="px-3 py-1.5 text-right tabular-nums">
+                <DataGrid
+                  bare
+                  dense
+                  searchable={false}
+                  columns={[
+                    { id: "test", header: "Test", wrap: true },
+                    { id: "result", header: "Result", align: "right" },
+                    {
+                      id: "reference",
+                      header: "Reference",
+                      align: "right",
+                      hideBelow: "sm",
+                      wrap: true,
+                    },
+                    { id: "flag", header: "", align: "right", sortable: false },
+                  ]}
+                  rows={report.items.map((item) => ({
+                    id: item.id,
+                    cells: {
+                      test: item.testName,
+                      result: (
+                        <>
                           {item.value}
                           {item.unit ? ` ${item.unit}` : ""}
-                        </td>
-                        <td className="px-3 py-1.5 text-right text-[11px] text-muted-foreground">
-                          {item.reference ? `ref ${item.reference}` : ""}
-                        </td>
-                        <td className="w-16 px-3 py-1.5 text-right">
-                          <FlagHint flag={item.flag} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        </>
+                      ),
+                      reference: (
+                        <span className="text-xs text-muted-foreground">
+                          {item.reference ?? ""}
+                        </span>
+                      ),
+                      flag: <FlagHint flag={item.flag} />,
+                    },
+                  }))}
+                />
               </div>
             ))
           )}
@@ -86,7 +120,9 @@ export default async function PortalReportsPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           {imaging.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No filed imaging reports yet.</p>
+            <p className="text-sm text-muted-foreground">
+              No filed imaging reports yet.
+            </p>
           ) : (
             imaging.map((study) => (
               <div key={study.orderNo} className="rounded-md border px-3 py-2">
@@ -97,25 +133,36 @@ export default async function PortalReportsPage() {
                       {study.modality.replace(/_/g, " ")}
                     </span>
                   </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {formatDate(study.reportedAt)}
-                  </p>
+                  <div className="flex items-center gap-3">
+                    <p className="text-[11px] text-muted-foreground">
+                      {formatDate(study.reportedAt)}
+                    </p>
+                    <Link
+                      href={`/print/radiology/${study.studyId}`}
+                      target="_blank"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                    >
+                      <Printer className="size-3.5" /> Print / PDF
+                    </Link>
+                  </div>
                 </div>
                 {study.impression ? (
-                  <p className="mt-1 whitespace-pre-line text-xs">
+                  <p className="mt-1 text-xs whitespace-pre-line">
                     <span className="font-medium">Impression: </span>
                     {study.impression}
                   </p>
                 ) : null}
                 {study.recommendation ? (
-                  <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs whitespace-pre-line text-muted-foreground">
                     <span className="font-medium">Advice: </span>
                     {study.recommendation}
                   </p>
                 ) : null}
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   {study.orderNo}
-                  {study.radiologist ? ` · reported by ${study.radiologist}` : ""}
+                  {study.radiologist
+                    ? ` · reported by ${study.radiologist}`
+                    : ""}
                 </p>
               </div>
             ))

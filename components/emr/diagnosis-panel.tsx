@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Check, Loader2, Plus } from "lucide-react"
 import { toast } from "sonner"
@@ -16,14 +16,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { addDiagnosis, resolveDiagnosis } from "@/lib/actions/emr"
-import {
-  DIAGNOSIS_CERTAINTIES,
-  DIAGNOSIS_CERTAINTY_LABELS,
-  DIAGNOSIS_TYPES,
-  DIAGNOSIS_TYPE_LABELS,
-} from "@/lib/validation/clinical"
+import { DIAGNOSIS_CERTAINTIES, DIAGNOSIS_CERTAINTY_LABELS, DIAGNOSIS_TYPES, DIAGNOSIS_TYPE_LABELS, diagnosisSchema } from "@/lib/validation/clinical"
 import { formatDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
 
 export interface DiagnosisRow {
   id: string
@@ -51,16 +48,20 @@ export function DiagnosisPanel({
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
-  const [code, setCode] = useState("")
-  const [description, setDescription] = useState("")
-  const [type, setType] = useState<"PRIMARY" | "SECONDARY" | "DIFFERENTIAL">(
-    "PRIMARY"
-  )
-  const [certainty, setCertainty] = useState<"CONFIRMED" | "SUSPECTED">(
-    "CONFIRMED"
-  )
+  const fm = useZodForm(diagnosisSchema, {
+    defaultValues: {
+      code: "",
+      description: "",
+      type: "PRIMARY" as "PRIMARY" | "SECONDARY" | "DIFFERENTIAL",
+      certainty: "CONFIRMED" as "CONFIRMED" | "SUSPECTED",
+    },
+  })
+  const [code, setCode] = useField(fm, "code")
+  const [description, setDescription] = useField(fm, "description")
+  const [type, setType] = useField(fm, "type")
+  const [certainty, setCertainty] = useField(fm, "certainty")
 
-  function add() {
+  const add = fm.handleSubmit(() => {
     startTransition(async () => {
       const result = await addDiagnosis({
         patientId,
@@ -72,7 +73,7 @@ export function DiagnosisPanel({
         certainty,
       })
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(result.message ?? "Diagnosis added")
@@ -80,7 +81,7 @@ export function DiagnosisPanel({
       setDescription("")
       router.refresh()
     })
-  }
+  })
 
   function resolve(id: string) {
     startTransition(async () => {
@@ -163,12 +164,14 @@ export function DiagnosisPanel({
               placeholder="ICD-10"
               className="h-8 font-mono text-xs"
             />
+            <FieldError control={fm.control} name="code" />
             <Input
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               placeholder="Diagnosis"
               className="h-8"
             />
+            <FieldError control={fm.control} name="description" />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Select
@@ -186,6 +189,7 @@ export function DiagnosisPanel({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="type" />
             <Select
               value={certainty}
               onValueChange={(value) => setCertainty(value as typeof certainty)}
@@ -201,9 +205,10 @@ export function DiagnosisPanel({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="certainty" />
             <Button
               size="sm"
-              disabled={isPending || description.trim().length < 3}
+              disabled={isPending}
               onClick={add}
               className="ml-auto"
             >

@@ -27,12 +27,11 @@ import { SlotGrid } from "@/components/appointments/slot-grid"
 import { createAppointment, getAvailability } from "@/lib/actions/appointments"
 import type { DoctorDayAvailability } from "@/lib/scheduling/availability"
 import type { DaySlot } from "@/lib/scheduling/slots"
-import {
-  APPOINTMENT_TYPE_LABELS,
-  RECURRENCE_PATTERNS,
-} from "@/lib/validation/appointment"
+import { APPOINTMENT_TYPE_LABELS, RECURRENCE_PATTERNS, createAppointmentSchema } from "@/lib/validation/appointment"
 import { addDaysISO, formatDateISO, WEEKDAY_LABELS } from "@/lib/time/zone"
 import { formatCurrency } from "@/lib/format"
+import { FieldError, FormErrorSummary } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
 
 export interface BookableDoctor {
   id: string
@@ -61,21 +60,27 @@ export function BookingForm({
   const [isPending, startTransition] = useTransition()
 
   const [patient, setPatient] = useState<PickedPatient | null>(null)
-  const [doctorId, setDoctorId] = useState<string>(defaultDoctorId ?? "")
-  const [dateISO, setDateISO] = useState(todayISO)
+  const fm = useZodForm(createAppointmentSchema, {
+    defaultValues: {
+      doctorProfileId: defaultDoctorId ?? "" as string,
+      dateISO: todayISO,
+      type: "NEW" as "NEW" | "FOLLOW_UP" | "PROCEDURE" | "TELECONSULT",
+      source: "WALK_IN" as "WALK_IN" | "PHONE" | "ONLINE" | "PORTAL" | "REFERRAL",
+      reason: "",
+      notes: "",
+    },
+  })
+  const [doctorId, setDoctorId] = useField(fm, "doctorProfileId")
+  const [dateISO, setDateISO] = useField(fm, "dateISO")
   const [availability, setAvailability] =
     useState<DoctorDayAvailability | null>(null)
   const [slot, setSlot] = useState<DaySlot | null>(null)
   const [feeOverride, setFeeOverride] = useState<string | null>(null)
 
-  const [type, setType] = useState<
-    "NEW" | "FOLLOW_UP" | "PROCEDURE" | "TELECONSULT"
-  >("NEW")
-  const [source, setSource] = useState<
-    "WALK_IN" | "PHONE" | "ONLINE" | "PORTAL" | "REFERRAL"
-  >("WALK_IN")
-  const [reason, setReason] = useState("")
-  const [notes, setNotes] = useState("")
+  const [type, setType] = useField(fm, "type")
+  const [source, setSource] = useField(fm, "source")
+  const [reason, setReason] = useField(fm, "reason")
+  const [notes, setNotes] = useField(fm, "notes")
 
   const [isSeries, setIsSeries] = useState(false)
   const [pattern, setPattern] = useState<
@@ -133,7 +138,7 @@ export function BookingForm({
     : "0"
   const fee = feeOverride ?? suggestedFee
 
-  function submit() {
+  const submit = fm.handleSubmit(() => {
     if (!patient) {
       toast.error("Choose a patient first.")
       return
@@ -160,7 +165,7 @@ export function BookingForm({
       })
 
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         router.refresh()
         return
       }
@@ -169,7 +174,7 @@ export function BookingForm({
       router.push(`/appointments/${result.data.appointments[0]?.id ?? ""}`)
       router.refresh()
     })
-  }
+  })
 
   return (
     <div className="grid gap-4 lg:grid-cols-5">
@@ -209,6 +214,7 @@ export function BookingForm({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="doctorProfileId" />
             {selectedDoctor && !selectedDoctor.isAcceptingAppointments ? (
               <p className="text-xs text-destructive">
                 This doctor is not accepting new appointments.
@@ -298,6 +304,7 @@ export function BookingForm({
                 )}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="type" />
           </div>
 
           <div className="space-y-2">
@@ -317,6 +324,7 @@ export function BookingForm({
                 <SelectItem value="REFERRAL">Referral</SelectItem>
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="source" />
           </div>
 
           <div className="space-y-2">
@@ -342,6 +350,7 @@ export function BookingForm({
               onChange={(event) => setReason(event.target.value)}
               placeholder="Chest pain review"
             />
+            <FieldError control={fm.control} name="reason" />
           </div>
 
           <div className="space-y-2 sm:col-span-2">
@@ -353,6 +362,7 @@ export function BookingForm({
               onChange={(event) => setNotes(event.target.value)}
               placeholder="Optional — visible on the appointment sheet"
             />
+            <FieldError control={fm.control} name="notes" />
           </div>
         </section>
 
@@ -427,6 +437,7 @@ export function BookingForm({
 
       {/* Summary rail */}
       <aside className="lg:col-span-2">
+        <FormErrorSummary control={fm.control} names={["dateISO"]} />
         <div className="sticky top-20 space-y-3 rounded-lg border bg-card p-4">
           <h2 className="text-sm font-medium">Booking summary</h2>
 

@@ -18,6 +18,15 @@ export async function listStoreLocations(context: SessionContext) {
   })
 }
 
+/** Every store including inactive ones — for the store management dialog. */
+export async function listAllStoreLocations(context: SessionContext) {
+  return prisma.storeLocation.findMany({
+    where: { ...facilityScope(context) },
+    orderBy: [{ isActive: "desc" }, { code: "asc" }],
+    select: { id: true, code: true, name: true, wardId: true, isActive: true },
+  })
+}
+
 export async function listStoreItems(
   context: SessionContext,
   filter: { q?: string; category?: string } = {}

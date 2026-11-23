@@ -13,6 +13,7 @@ import {
   closeEncounterInTx,
   ensureEncounterInTx,
 } from "@/lib/clinical/encounter"
+import { withTx } from "@/lib/db/tx"
 
 const STATUS_PATH = "/opd"
 
@@ -109,7 +110,7 @@ export const issueWalkInToken = protectedAction<
     )
   }
 
-  const token = await prisma.$transaction(async (tx) =>
+  const token = await withTx(async (tx) =>
     tx.opdToken.create({
       data: {
         tokenNo: await nextTokenNumber(tx, doctor.id, tokenDate),
@@ -253,7 +254,7 @@ export const startConsultation = protectedAction<
   const scope = await queueScopeError(context, token.doctorProfileId)
   if (scope) return scope
 
-  const encounterId = await prisma.$transaction(async (tx) => {
+  const encounterId = await withTx(async (tx) => {
     const startedAt = new Date()
 
     await tx.opdToken.update({
@@ -329,7 +330,7 @@ export const completeConsultation = protectedAction<{ tokenId: string }, null>(
 
     const completedAt = new Date()
 
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.opdToken.update({
         where: { id: token.id },
         data: { status: "COMPLETED", completedAt },

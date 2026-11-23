@@ -144,7 +144,7 @@ export function NotificationList({ items }: { items: NotificationRowItem[] }) {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className={cn("text-sm", item.read ? "" : "font-medium")}>{item.title}</p>
-                  <Badge variant="outline" className="h-4 px-1 text-[10px] uppercase">
+                  <Badge variant="outline" className="h-4 px-1 text-xs">
                     {item.type}
                   </Badge>
                 </div>

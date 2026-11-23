@@ -21,6 +21,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { CriticalBadge } from "@/components/diagnostics/status-badges"
 import { acknowledgeCriticalAlert } from "@/lib/actions/diagnostics"
 import { formatRelative } from "@/lib/format"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
+import { alertAckSchema } from "@/lib/validation/diagnostics"
 
 export interface AlertRow {
   id: string
@@ -71,7 +74,12 @@ function AlertItem({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
-  const [note, setNote] = useState("")
+  const fm = useZodForm(alertAckSchema, {
+    defaultValues: {
+      acknowledgement: "",
+    },
+  })
+  const [note, setNote] = useField(fm, "acknowledgement")
 
   const closed = alert.status === "CLOSED"
   const href = alert.study
@@ -146,28 +154,29 @@ function AlertItem({
                     onChange={(event) => setNote(event.target.value)}
                     placeholder="Informed the on-call physician; repeat potassium requested."
                   />
+                  <FieldError control={fm.control} name="acknowledgement" />
                 </div>
                 <DialogFooter>
                   <Button variant="ghost" onClick={() => setOpen(false)}>
                     Cancel
                   </Button>
                   <Button
-                    disabled={isPending || note.trim().length < 5}
-                    onClick={() =>
+                    disabled={isPending}
+                    onClick={fm.handleSubmit(() =>
                       startTransition(async () => {
                         const result = await acknowledgeCriticalAlert({
                           alertId: alert.id,
                           acknowledgement: note,
                         })
                         if (!result.ok) {
-                          toast.error(result.error)
+                          if (!applyServerErrors(fm, result)) toast.error(result.error)
                           return
                         }
                         toast.success(result.message ?? "Acknowledged")
                         setOpen(false)
                         setNote("")
                         router.refresh()
-                      })
+                      }))
                     }
                   >
                     {isPending ? (

@@ -39,7 +39,9 @@ import {
   setFleetStatus,
   upsertAmbulance,
 } from "@/lib/actions/ambulance"
-import { AMBULANCE_TYPES, TRIP_PURPOSE_LABELS, TRIP_PURPOSES } from "@/lib/validation/operations"
+import { AMBULANCE_TYPES, TRIP_PURPOSE_LABELS, TRIP_PURPOSES, ambulanceSchema, ambulanceTripSchema, tripActionSchema } from "@/lib/validation/operations"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
 
 type FleetOption = { id: string; label: string; busy: boolean }
 type PatientOption = { id: string; label: string; ward: string | null }
@@ -67,7 +69,7 @@ export function VehicleDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(ambulanceSchema, { defaultValues: {
     registrationNo: vehicle?.registrationNo ?? "",
     callSign: vehicle?.callSign ?? "",
     type: vehicle?.type ?? "BLS",
@@ -80,7 +82,8 @@ export function VehicleDialog({
       vehicle?.nextServiceDue instanceof Date
         ? vehicle.nextServiceDue.toISOString().slice(0, 10)
         : "",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
   const [oxygenOnBoard, setOxygenOnBoard] = useState(vehicle?.oxygenOnBoard ?? true)
   const [ventilator, setVentilator] = useState(vehicle?.ventilator ?? false)
 
@@ -112,10 +115,12 @@ export function VehicleDialog({
               onChange={(event) => set("registrationNo", event.target.value)}
               placeholder="DL 01 AB 1234"
             />
+            <FieldError control={fm.control} name="registrationNo" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Call sign</Label>
             <Input value={form.callSign} onChange={(event) => set("callSign", event.target.value)} />
+            <FieldError control={fm.control} name="callSign" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Class</Label>
@@ -131,6 +136,7 @@ export function VehicleDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="type" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Status</Label>
@@ -144,10 +150,12 @@ export function VehicleDialog({
                 <SelectItem value="OFF_ROAD">Off road</SelectItem>
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="status" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Model</Label>
             <Input value={form.model} onChange={(event) => set("model", event.target.value)} />
+            <FieldError control={fm.control} name="model" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Next service</Label>
@@ -163,6 +171,7 @@ export function VehicleDialog({
               value={form.driverName}
               onChange={(event) => set("driverName", event.target.value)}
             />
+            <FieldError control={fm.control} name="driverName" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Driver phone</Label>
@@ -170,6 +179,7 @@ export function VehicleDialog({
               value={form.driverPhone}
               onChange={(event) => set("driverPhone", event.target.value)}
             />
+            <FieldError control={fm.control} name="driverPhone" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Paramedic</Label>
@@ -177,6 +187,7 @@ export function VehicleDialog({
               value={form.paramedicName}
               onChange={(event) => set("paramedicName", event.target.value)}
             />
+            <FieldError control={fm.control} name="paramedicName" />
           </div>
         </div>
 
@@ -205,7 +216,7 @@ export function VehicleDialog({
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertAmbulance({
                   id: vehicle?.id ?? null,
@@ -222,13 +233,13 @@ export function VehicleDialog({
                   nextServiceDueISO: form.nextServiceDue || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <AmbulanceIcon />}
@@ -253,15 +264,28 @@ export function RequestTripDialog({
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
   const available = fleet.filter((vehicle) => !vehicle.busy)
-  const [ambulanceId, setAmbulanceId] = useState(available[0]?.id ?? fleet[0]?.id ?? "")
-  const [patientId, setPatientId] = useState("none")
-  const [purpose, setPurpose] = useState("EMERGENCY_PICKUP")
-  const [priority, setPriority] = useState("NORMAL")
-  const [pickupAddress, setPickupAddress] = useState("")
-  const [dropAddress, setDropAddress] = useState("")
-  const [contactName, setContactName] = useState("")
-  const [contactPhone, setContactPhone] = useState("")
-  const [notes, setNotes] = useState("")
+  const fm = useZodForm(ambulanceTripSchema, {
+    defaultValues: {
+      ambulanceId: available[0]?.id ?? fleet[0]?.id ?? "",
+      patientId: "none",
+      purpose: "EMERGENCY_PICKUP",
+      priority: "NORMAL",
+      pickupAddress: "",
+      dropAddress: "",
+      contactName: "",
+      contactPhone: "",
+      notes: "",
+    },
+  })
+  const [ambulanceId, setAmbulanceId] = useField(fm, "ambulanceId")
+  const [patientId, setPatientId] = useField(fm, "patientId")
+  const [purpose, setPurpose] = useField(fm, "purpose")
+  const [priority, setPriority] = useField(fm, "priority")
+  const [pickupAddress, setPickupAddress] = useField(fm, "pickupAddress")
+  const [dropAddress, setDropAddress] = useField(fm, "dropAddress")
+  const [contactName, setContactName] = useField(fm, "contactName")
+  const [contactPhone, setContactPhone] = useField(fm, "contactPhone")
+  const [notes, setNotes] = useField(fm, "notes")
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -297,6 +321,7 @@ export function RequestTripDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="ambulanceId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Patient (optional)</Label>
@@ -313,6 +338,7 @@ export function RequestTripDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="patientId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Purpose</Label>
@@ -328,6 +354,7 @@ export function RequestTripDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="purpose" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Priority</Label>
@@ -342,6 +369,7 @@ export function RequestTripDialog({
                   <SelectItem value="URGENT">Urgent</SelectItem>
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="priority" />
             </div>
           </div>
 
@@ -351,19 +379,23 @@ export function RequestTripDialog({
               value={pickupAddress}
               onChange={(event) => setPickupAddress(event.target.value)}
             />
+            <FieldError control={fm.control} name="pickupAddress" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Drop at</Label>
             <Input value={dropAddress} onChange={(event) => setDropAddress(event.target.value)} />
+            <FieldError control={fm.control} name="dropAddress" />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label className="text-xs">Contact</Label>
               <Input value={contactName} onChange={(event) => setContactName(event.target.value)} />
+              <FieldError control={fm.control} name="contactName" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Phone</Label>
               <Input value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} />
+              <FieldError control={fm.control} name="contactPhone" />
             </div>
           </div>
           <div className="space-y-1.5">
@@ -373,6 +405,7 @@ export function RequestTripDialog({
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
             />
+            <FieldError control={fm.control} name="notes" />
           </div>
         </div>
 
@@ -381,8 +414,8 @@ export function RequestTripDialog({
             Cancel
           </Button>
           <Button
-            disabled={isPending || !ambulanceId}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await requestTrip({
                   ambulanceId,
@@ -396,13 +429,13 @@ export function RequestTripDialog({
                   notes: notes || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Trip logged")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Siren />}
@@ -426,10 +459,17 @@ export function TripActions({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
-  const [odometerStart, setOdometerStart] = useState("")
-  const [odometerEnd, setOdometerEnd] = useState("")
+  const fm = useZodForm(tripActionSchema, {
+    defaultValues: {
+      odometerStart: "",
+      odometerEnd: "",
+      notes: "",
+    },
+  })
+  const [odometerStart, setOdometerStart] = useField(fm, "odometerStart")
+  const [odometerEnd, setOdometerEnd] = useField(fm, "odometerEnd")
   const [fare, setFare] = useState("")
-  const [notes, setNotes] = useState("")
+  const [notes, setNotes] = useField(fm, "notes")
   const [cancelOpen, setCancelOpen] = useState(false)
   const [cancelReason, setCancelReason] = useState("")
 
@@ -486,6 +526,7 @@ export function TripActions({
                       value={odometerStart}
                       onChange={(event) => setOdometerStart(event.target.value)}
                     />
+                    <FieldError control={fm.control} name="odometerStart" />
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs">Odometer end</Label>
@@ -495,6 +536,7 @@ export function TripActions({
                       value={odometerEnd}
                       onChange={(event) => setOdometerEnd(event.target.value)}
                     />
+                    <FieldError control={fm.control} name="odometerEnd" />
                   </div>
                 </div>
                 <div className="space-y-1.5">
@@ -514,6 +556,7 @@ export function TripActions({
                     value={notes}
                     onChange={(event) => setNotes(event.target.value)}
                   />
+                  <FieldError control={fm.control} name="notes" />
                 </div>
               </div>
               <DialogFooter>
@@ -522,7 +565,7 @@ export function TripActions({
                 </Button>
                 <Button
                   disabled={isPending}
-                  onClick={() =>
+                  onClick={fm.handleSubmit(() =>
                     startTransition(async () => {
                       const result = await actOnTrip({
                         tripId,
@@ -533,13 +576,13 @@ export function TripActions({
                         notes: notes || null,
                       })
                       if (!result.ok) {
-                        toast.error(result.error)
+                        if (!applyServerErrors(fm, result)) toast.error(result.error)
                         return
                       }
                       toast.success(result.message ?? "Completed")
                       setOpen(false)
                       router.refresh()
-                    })
+                    }))
                   }
                 >
                   Complete trip

@@ -6,31 +6,33 @@ import { PageHeader } from "@/components/page-header"
 import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { RunPayrollDialog } from "@/components/hr/hr-forms"
 import { PayrollStatusBadge } from "@/components/hr/status-badges"
 import { requirePermission } from "@/lib/rbac/guard"
 import { getPayrollSummary, listPayrollRuns } from "@/lib/queries/hr"
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/format"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Payroll" }
 export const dynamic = "force-dynamic"
 
 export default async function PayrollPage() {
-  const context = await requirePermission("payroll:read", { nextPath: "/payroll" })
+  const context = await requirePermission("payroll:read", {
+    nextPath: "/payroll",
+  })
 
-  const [runs, summary] = await Promise.all([listPayrollRuns(context), getPayrollSummary(context)])
+  const [runs, summary] = await Promise.all([
+    listPayrollRuns(context),
+    getPayrollSummary(context),
+  ])
   const canProcess = context.can("payroll:process")
 
   const monthLabel = (date: Date) =>
-    date.toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })
+    date.toLocaleDateString("en-IN", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    })
 
   return (
     <div className="space-y-4">
@@ -38,7 +40,10 @@ export default async function PayrollPage() {
         title="Payroll"
         description="A month is computed, approved, then paid — in that order, and never recomputed after approval."
         icon={Banknote}
-        breadcrumb={[{ label: "Dashboard", href: "/dashboard" }, { label: "Payroll" }]}
+        breadcrumb={[
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Payroll" },
+        ]}
         actions={
           <>
             <Button asChild size="sm" variant="ghost">
@@ -52,9 +57,15 @@ export default async function PayrollPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Latest run"
-          value={summary.latest ? monthLabel(summary.latest.periodStart) : "None yet"}
+          value={
+            summary.latest ? monthLabel(summary.latest.periodStart) : "None yet"
+          }
           icon={Receipt}
-          hint={summary.latest ? `${summary.latest.runNo} · ${summary.latest.employeeCount} staff` : "Compute a month to start"}
+          hint={
+            summary.latest
+              ? `${summary.latest.runNo} · ${summary.latest.employeeCount} staff`
+              : "Compute a month to start"
+          }
         />
         <StatCard
           label="Latest net payable"
@@ -81,63 +92,60 @@ export default async function PayrollPage() {
           <CardTitle className="text-base">Payroll runs</CardTitle>
         </CardHeader>
         <CardContent className="px-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Run</TableHead>
-                <TableHead>Month</TableHead>
-                <TableHead className="text-right">Staff</TableHead>
-                <TableHead className="text-right">Gross</TableHead>
-                <TableHead className="text-right">Deductions</TableHead>
-                <TableHead className="text-right">Net</TableHead>
-                <TableHead className="text-right">Employer PF</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Computed</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {runs.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={9} className="py-10 text-center text-sm text-muted-foreground">
-                    No payroll has been run yet.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                runs.map((run) => (
-                  <TableRow key={run.id}>
-                    <TableCell className="font-mono text-xs">
-                      <Link href={`/payroll/${run.id}`} className="hover:underline">
-                        {run.runNo}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="text-sm">{monthLabel(run.periodStart)}</TableCell>
-                    <TableCell className="text-right text-sm">{run.employeeCount}</TableCell>
-                    <TableCell className="text-right text-sm">
-                      {formatCurrency(Number(run.totalGross))}
-                    </TableCell>
-                    <TableCell className="text-right text-sm">
-                      {formatCurrency(Number(run.totalDeductions))}
-                    </TableCell>
-                    <TableCell className="text-right text-sm font-medium">
-                      {formatCurrency(Number(run.totalNet))}
-                    </TableCell>
-                    <TableCell className="text-right text-sm">
-                      {formatCurrency(Number(run.totalEmployerPf))}
-                    </TableCell>
-                    <TableCell>
-                      <PayrollStatusBadge status={run.status} />
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {run.processedAt ? formatDateTime(run.processedAt) : "—"}
-                      {run.approvedAt ? (
-                        <p>approved {formatDate(run.approvedAt)}</p>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+          <DataGrid
+            bare
+            columns={[
+              { id: "run", header: "Run" },
+              { id: "month", header: "Month" },
+              { id: "staff", header: "Staff", align: "right" },
+              { id: "gross", header: "Gross", align: "right" },
+              { id: "deductions", header: "Deductions", align: "right" },
+              { id: "net", header: "Net", align: "right" },
+              {
+                id: "employer_pf",
+                header: "Employer PF",
+                align: "right",
+                hideBelow: "2xl",
+              },
+              { id: "status", header: "Status" },
+              { id: "computed", header: "Computed" },
+            ]}
+            rows={runs.map((run) => ({
+              id: String(run.id),
+              cells: {
+                run: (
+                  <>
+                    <Link
+                      href={`/payroll/${run.id}`}
+                      className="hover:underline"
+                    >
+                      {run.runNo}
+                    </Link>
+                  </>
+                ),
+                month: <>{monthLabel(run.periodStart)}</>,
+                staff: <>{run.employeeCount}</>,
+                gross: <>{formatCurrency(Number(run.totalGross))}</>,
+                deductions: <>{formatCurrency(Number(run.totalDeductions))}</>,
+                net: <>{formatCurrency(Number(run.totalNet))}</>,
+                employer_pf: <>{formatCurrency(Number(run.totalEmployerPf))}</>,
+                status: (
+                  <>
+                    <PayrollStatusBadge status={run.status} />
+                  </>
+                ),
+                computed: (
+                  <>
+                    {run.processedAt ? formatDateTime(run.processedAt) : "—"}
+                    {run.approvedAt ? (
+                      <p>approved {formatDate(run.approvedAt)}</p>
+                    ) : null}
+                  </>
+                ),
+              },
+            }))}
+            emptyState="No payroll has been run yet."
+          />
         </CardContent>
       </Card>
 
@@ -171,7 +179,7 @@ export default async function PayrollPage() {
 function Step({ title, body }: { title: string; body: string }) {
   return (
     <div className="rounded-lg border p-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
+      <p className="text-xs font-semibold text-muted-foreground">{title}</p>
       <p className="mt-1 text-sm">{body}</p>
     </div>
   )

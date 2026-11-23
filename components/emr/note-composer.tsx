@@ -31,9 +31,11 @@ import {
   signClinicalNote,
   updateClinicalNote,
 } from "@/lib/actions/emr"
-import { NOTE_TYPE_LABELS, NOTE_TYPES } from "@/lib/validation/clinical"
+import { NOTE_TYPE_LABELS, NOTE_TYPES, updateNoteSchema } from "@/lib/validation/clinical"
 import { formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
 
 export interface NoteRow {
   id: string
@@ -76,9 +78,16 @@ export function NoteComposer({
   const [type, setType] = useState<"PROGRESS" | "OPD_NOTE">(
     encounterId ? "OPD_NOTE" : "PROGRESS"
   )
-  const [title, setTitle] = useState("")
-  const [body, setBody] = useState("")
-  const [editingId, setEditingId] = useState<string | null>(null)
+  const fm = useZodForm(updateNoteSchema, {
+    defaultValues: {
+      title: "",
+      body: "",
+      noteId: null as string | null,
+    },
+  })
+  const [title, setTitle] = useField(fm, "title")
+  const [body, setBody] = useField(fm, "body")
+  const [editingId, setEditingId] = useField(fm, "noteId")
 
   function reset() {
     setEditingId(null)
@@ -92,7 +101,7 @@ export function NoteComposer({
     setBody(note.body)
   }
 
-  function save() {
+  const save = fm.handleSubmit(() => {
     startTransition(async () => {
       const result = editingId
         ? await updateClinicalNote({ noteId: editingId, title, body })
@@ -105,14 +114,14 @@ export function NoteComposer({
             body,
           })
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(result.message ?? "Draft saved")
       reset()
       router.refresh()
     })
-  }
+  })
 
   function act(
     action: () => Promise<{ ok: boolean; message?: string; error?: string }>
@@ -167,6 +176,7 @@ export function NoteComposer({
                 onChange={(event) => setTitle(event.target.value)}
                 placeholder="Day 2 review"
               />
+              <FieldError control={fm.control} name="title" />
             </div>
           </div>
 
@@ -177,6 +187,7 @@ export function NoteComposer({
             placeholder={TEMPLATES[type] ?? "Clinical note…"}
             className="font-mono text-xs leading-relaxed"
           />
+          <FieldError control={fm.control} name="body" />
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5">
@@ -208,7 +219,7 @@ export function NoteComposer({
               ) : null}
               <Button
                 size="sm"
-                disabled={isPending || body.trim().length < 10}
+                disabled={isPending}
                 onClick={save}
               >
                 {isPending ? (

@@ -18,7 +18,21 @@ const SESSION_COOKIE_NAMES = [
 ]
 
 /** Routes reachable without a session. */
-const PUBLIC_PREFIXES = ["/login", "/forgot-password", "/reset-password"]
+const PUBLIC_PREFIXES = [
+  "/login",
+  "/forgot-password",
+  "/reset-password",
+  // Public website
+  "/specialities",
+  "/our-doctors",
+  "/book",
+  "/about",
+  "/contact",
+  "/site",
+]
+
+/** Exact public paths (the landing page). */
+const PUBLIC_EXACT = ["/"]
 
 /** Routes that must never be gated (auth endpoints, health, static). */
 const ALWAYS_ALLOWED = ["/api/auth", "/api/health", "/_next", "/favicon.ico"]
@@ -71,11 +85,25 @@ export function proxy(request: NextRequest) {
     return withSecurityHeaders(NextResponse.next())
   }
 
-  const isPublic = PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  const isPublic =
+    PUBLIC_EXACT.includes(pathname) ||
+    PUBLIC_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix.replace(/\/$/, "")}/`))
   const authenticated = hasSessionCookie(request)
 
-  // Signed-in users should not sit on the login screen.
+  // Signed-in users should not sit on the login screen — unless the app sent
+  // them there because their session is no longer valid (revoked by an admin,
+  // a password change, suspension, idle sign-out). The cookie is still present
+  // but dead; clear it here, otherwise /login → /dashboard → /login loops.
   if (authenticated && pathname.startsWith("/login")) {
+    if (request.nextUrl.searchParams.has("reason")) {
+      const response = NextResponse.next()
+      for (const cookie of request.cookies.getAll()) {
+        if (SESSION_COOKIE_NAMES.some((name) => cookie.name === name || cookie.name.startsWith(`${name}.`))) {
+          response.cookies.delete(cookie.name)
+        }
+      }
+      return withSecurityHeaders(response)
+    }
     return withSecurityHeaders(
       NextResponse.redirect(new URL("/dashboard", request.url))
     )

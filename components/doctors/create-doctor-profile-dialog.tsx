@@ -25,6 +25,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { createDoctorProfile } from "@/lib/actions/doctors"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
+import { doctorProfileSchema } from "@/lib/validation/appointment"
 
 export function CreateDoctorProfileDialog({
   candidates,
@@ -41,15 +44,26 @@ export function CreateDoctorProfileDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [userId, setUserId] = useState("")
-  const [departmentId, setDepartmentId] = useState("")
-  const [speciality, setSpeciality] = useState("")
-  const [registrationNo, setRegistrationNo] = useState("")
-  const [consultationFee, setConsultationFee] = useState("500")
-  const [followUpFee, setFollowUpFee] = useState("300")
-  const [slotMinutes, setSlotMinutes] = useState("15")
+  const fm = useZodForm(doctorProfileSchema, {
+    defaultValues: {
+      userId: "",
+      departmentId: "",
+      speciality: "",
+      registrationNo: "",
+      consultationFee: "500",
+      followUpFee: "300",
+      slotMinutes: "15",
+    },
+  })
+  const [userId, setUserId] = useField(fm, "userId")
+  const [departmentId, setDepartmentId] = useField(fm, "departmentId")
+  const [speciality, setSpeciality] = useField(fm, "speciality")
+  const [registrationNo, setRegistrationNo] = useField(fm, "registrationNo")
+  const [consultationFee, setConsultationFee] = useField(fm, "consultationFee")
+  const [followUpFee, setFollowUpFee] = useField(fm, "followUpFee")
+  const [slotMinutes, setSlotMinutes] = useField(fm, "slotMinutes")
 
-  function submit() {
+  const submit = fm.handleSubmit(() => {
     if (!userId) {
       toast.error("Choose a staff member.")
       return
@@ -68,7 +82,7 @@ export function CreateDoctorProfileDialog({
       })
 
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
 
@@ -77,7 +91,7 @@ export function CreateDoctorProfileDialog({
       setUserId("")
       router.refresh()
     })
-  }
+  })
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -119,6 +133,7 @@ export function CreateDoctorProfileDialog({
                 )}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="userId" />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -136,6 +151,7 @@ export function CreateDoctorProfileDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="departmentId" />
             </div>
             <div className="space-y-2">
               <Label htmlFor="speciality">Speciality</Label>
@@ -145,6 +161,7 @@ export function CreateDoctorProfileDialog({
                 onChange={(event) => setSpeciality(event.target.value)}
                 placeholder="Cardiology"
               />
+              <FieldError control={fm.control} name="speciality" />
             </div>
           </div>
 
@@ -157,6 +174,7 @@ export function CreateDoctorProfileDialog({
                 onChange={(event) => setRegistrationNo(event.target.value)}
                 placeholder="DMC/12345"
               />
+              <FieldError control={fm.control} name="registrationNo" />
             </div>
             <div className="space-y-2">
               <Label htmlFor="slot-min">Default slot (min)</Label>
@@ -168,12 +186,13 @@ export function CreateDoctorProfileDialog({
                 value={slotMinutes}
                 onChange={(event) => setSlotMinutes(event.target.value)}
               />
+              <FieldError control={fm.control} name="slotMinutes" />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
-              <Label htmlFor="fee">Consultation fee</Label>
+              <Label htmlFor="fee">Consultation fee (₹)</Label>
               <Input
                 id="fee"
                 type="number"
@@ -181,9 +200,10 @@ export function CreateDoctorProfileDialog({
                 value={consultationFee}
                 onChange={(event) => setConsultationFee(event.target.value)}
               />
+              <FieldError control={fm.control} name="consultationFee" />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="follow-fee">Follow-up fee</Label>
+              <Label htmlFor="follow-fee">Follow-up fee (₹)</Label>
               <Input
                 id="follow-fee"
                 type="number"
@@ -191,6 +211,7 @@ export function CreateDoctorProfileDialog({
                 value={followUpFee}
                 onChange={(event) => setFollowUpFee(event.target.value)}
               />
+              <FieldError control={fm.control} name="followUpFee" />
             </div>
           </div>
         </div>
@@ -199,7 +220,7 @@ export function CreateDoctorProfileDialog({
           <Button variant="outline" onClick={() => setOpen(false)}>
             Cancel
           </Button>
-          <Button disabled={isPending || !userId} onClick={submit}>
+          <Button disabled={isPending} onClick={submit}>
             {isPending ? <Loader2 className="animate-spin" /> : <UserCog />}
             Create profile
           </Button>

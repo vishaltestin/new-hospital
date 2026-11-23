@@ -48,7 +48,7 @@ export async function listPatients(
     query.sort in SORTABLE ? query.sort : "registeredAt"
   ) as PatientSortKey
 
-  const [rows, total] = await prisma.$transaction([
+  const [rows, total] = await Promise.all([
     prisma.patient.findMany({
       where,
       orderBy: { [SORTABLE[sortKey]]: query.dir },

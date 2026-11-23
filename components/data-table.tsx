@@ -6,17 +6,28 @@ import {
   flexRender,
   getCoreRowModel,
   useReactTable,
+  type Column,
   type ColumnDef,
   type SortingState,
+  type VisibilityState,
 } from "@tanstack/react-table"
 import {
   ChevronLeft,
   ChevronRight,
+  Columns3,
   Search,
   SlidersHorizontal,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -50,6 +61,17 @@ export interface DataTableProps<TData> {
   sortable?: boolean
 }
 
+function columnLabel<TData>(column: Column<TData, unknown>) {
+  const meta = column.columnDef.meta as { label?: string } | undefined
+  if (meta?.label) return meta.label
+  const header = column.columnDef.header
+  if (typeof header === "string" && header.trim()) return header
+  const spaced = column.id
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase()
+}
+
 /**
  * Server-driven table: search, sort and pagination are serialised into the URL
  * so views are shareable and the browser back button behaves.
@@ -70,6 +92,7 @@ export function DataTable<TData>({
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const [isPending, startTransition] = useTransition()
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({})
 
   const currentQuery = searchParams.get("q") ?? ""
   const [searchValue, setSearchValue] = useState(currentQuery)
@@ -125,7 +148,8 @@ export function DataTable<TData>({
     manualSorting: true,
     manualFiltering: true,
     pageCount,
-    state: { sorting },
+    state: { sorting, columnVisibility },
+    onColumnVisibilityChange: setColumnVisibility,
     onSortingChange: (updater) => {
       if (!sortable) return
       const next = typeof updater === "function" ? updater(sorting) : updater
@@ -137,6 +161,19 @@ export function DataTable<TData>({
       pushParams({ sort: first.id, dir: first.desc ? "desc" : "asc" })
     },
   })
+
+  const hideable = table
+    .getAllLeafColumns()
+    .filter(
+      (column) =>
+        column.getCanHide() &&
+        column.id !== "actions" &&
+        !(
+          typeof column.columnDef.header === "string" &&
+          !column.columnDef.header.trim()
+        )
+    )
+  const hiddenCount = hideable.filter((column) => !column.getIsVisible()).length
 
   const firstRow = total === 0 ? 0 : (page - 1) * pageSize + 1
   const lastRow = Math.min(page * pageSize, total)
@@ -154,9 +191,57 @@ export function DataTable<TData>({
             className="h-8 pl-8"
           />
         </div>
-        {filterSlot ? (
-          <div className="flex flex-wrap items-center gap-2">{filterSlot}</div>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {filterSlot}
+          {hideable.length > 1 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-8">
+                  <Columns3 />
+                  Columns
+                  {hiddenCount > 0 ? (
+                    <span className="rounded bg-muted px-1 text-[11px] text-muted-foreground tabular-nums">
+                      {hideable.length - hiddenCount}/{hideable.length}
+                    </span>
+                  ) : null}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                  Show columns
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {hideable.map((column) => (
+                  <DropdownMenuCheckboxItem
+                    key={column.id}
+                    checked={column.getIsVisible()}
+                    disabled={
+                      column.getIsVisible() &&
+                      hideable.length - hiddenCount <= 1
+                    }
+                    onCheckedChange={(value) =>
+                      column.toggleVisibility(Boolean(value))
+                    }
+                    onSelect={(event) => event.preventDefault()}
+                  >
+                    {columnLabel(column)}
+                  </DropdownMenuCheckboxItem>
+                ))}
+                {hiddenCount > 0 ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuCheckboxItem
+                      checked={false}
+                      onCheckedChange={() => setColumnVisibility({})}
+                    >
+                      Show all
+                    </DropdownMenuCheckboxItem>
+                  </>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+        </div>
       </div>
 
       <div
@@ -186,7 +271,7 @@ export function DataTable<TData>({
             {table.getRowModel().rows.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={columns.length}
+                  colSpan={table.getVisibleLeafColumns().length}
                   className="h-40 text-center"
                 >
                   <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">

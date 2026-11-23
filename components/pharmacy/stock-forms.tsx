@@ -26,12 +26,9 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { adjustStock, receiveBatch, upsertDrug } from "@/lib/actions/pharmacy"
-import {
-  DRUG_FORMS,
-  DRUG_FORM_LABELS,
-  DRUG_SCHEDULES,
-  DRUG_SCHEDULE_LABELS,
-} from "@/lib/validation/pharmacy"
+import { DRUG_FORMS, DRUG_FORM_LABELS, DRUG_SCHEDULES, DRUG_SCHEDULE_LABELS, drugSchema, batchReceiptSchema, stockAdjustmentSchema } from "@/lib/validation/pharmacy"
+import { FieldError, FormErrorSummary } from "@/components/forms/field-error"
+import { applyServerErrors, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
 
 export interface DrugRecord {
   id: string
@@ -53,7 +50,7 @@ export function DrugDialog({ drug }: { drug?: DrugRecord }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(drugSchema, { defaultValues: {
     code: drug?.code ?? "",
     name: drug?.name ?? "",
     genericName: drug?.genericName ?? "",
@@ -66,7 +63,8 @@ export function DrugDialog({ drug }: { drug?: DrugRecord }) {
     hsnCode: drug?.hsnCode ?? "",
     storage: drug?.storage ?? "",
     isActive: drug?.isActive ?? true,
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -103,10 +101,12 @@ export function DrugDialog({ drug }: { drug?: DrugRecord }) {
               className="font-mono"
               placeholder="TAB-PCM-500"
             />
+            <FieldError control={fm.control} name="code" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Brand / trade name</Label>
             <Input value={form.name} onChange={(event) => set("name", event.target.value)} />
+            <FieldError control={fm.control} name="name" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Generic name</Label>
@@ -115,6 +115,7 @@ export function DrugDialog({ drug }: { drug?: DrugRecord }) {
               onChange={(event) => set("genericName", event.target.value)}
               placeholder="Paracetamol"
             />
+            <FieldError control={fm.control} name="genericName" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Strength</Label>
@@ -123,6 +124,7 @@ export function DrugDialog({ drug }: { drug?: DrugRecord }) {
               onChange={(event) => set("strength", event.target.value)}
               placeholder="500 mg"
             />
+            <FieldError control={fm.control} name="strength" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Form</Label>
@@ -138,6 +140,7 @@ export function DrugDialog({ drug }: { drug?: DrugRecord }) {
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="form" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Stock unit</Label>
@@ -146,6 +149,7 @@ export function DrugDialog({ drug }: { drug?: DrugRecord }) {
               onChange={(event) => set("unit", event.target.value)}
               placeholder="tablet"
             />
+            <FieldError control={fm.control} name="unit" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Schedule</Label>
@@ -161,6 +165,7 @@ export function DrugDialog({ drug }: { drug?: DrugRecord }) {
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="schedule" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">GST %</Label>
@@ -169,6 +174,7 @@ export function DrugDialog({ drug }: { drug?: DrugRecord }) {
               onChange={(event) => set("gstRate", event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="gstRate" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">HSN code</Label>
@@ -177,6 +183,7 @@ export function DrugDialog({ drug }: { drug?: DrugRecord }) {
               onChange={(event) => set("hsnCode", event.target.value)}
               placeholder="30049099"
             />
+            <FieldError control={fm.control} name="hsnCode" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Storage</Label>
@@ -185,16 +192,18 @@ export function DrugDialog({ drug }: { drug?: DrugRecord }) {
               onChange={(event) => set("storage", event.target.value)}
               placeholder="Below 25°C"
             />
+            <FieldError control={fm.control} name="storage" />
           </div>
         </div>
 
+        <FormErrorSummary control={fm.control} names={["isControlled","isActive"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertDrug({
                   ...form,
@@ -204,13 +213,13 @@ export function DrugDialog({ drug }: { drug?: DrugRecord }) {
                   storage: form.storage || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Plus />}
@@ -226,7 +235,7 @@ export function ReceiveBatchButton({ drug }: { drug: { id: string; name: string 
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(batchReceiptSchema, { defaultValues: {
     batchNo: "",
     expiryDateISO: "",
     mrp: "",
@@ -234,7 +243,8 @@ export function ReceiveBatchButton({ drug }: { drug: { id: string; name: string 
     quantity: "",
     location: "Pharmacy — main shelf",
     supplierName: "",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -273,6 +283,7 @@ export function ReceiveBatchButton({ drug }: { drug: { id: string; name: string 
               className="font-mono"
               placeholder="B1234A"
             />
+            <FieldError control={fm.control} name="batchNo" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Expiry</Label>
@@ -281,6 +292,7 @@ export function ReceiveBatchButton({ drug }: { drug: { id: string; name: string 
               value={form.expiryDateISO}
               onChange={(event) => set("expiryDateISO", event.target.value)}
             />
+            <FieldError control={fm.control} name="expiryDateISO" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Quantity</Label>
@@ -289,6 +301,7 @@ export function ReceiveBatchButton({ drug }: { drug: { id: string; name: string 
               onChange={(event) => set("quantity", event.target.value)}
               inputMode="numeric"
             />
+            <FieldError control={fm.control} name="quantity" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">MRP per unit</Label>
@@ -297,6 +310,7 @@ export function ReceiveBatchButton({ drug }: { drug: { id: string; name: string 
               onChange={(event) => set("mrp", event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="mrp" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Purchase rate</Label>
@@ -305,6 +319,7 @@ export function ReceiveBatchButton({ drug }: { drug: { id: string; name: string 
               onChange={(event) => set("purchaseRate", event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="purchaseRate" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Supplier</Label>
@@ -312,17 +327,19 @@ export function ReceiveBatchButton({ drug }: { drug: { id: string; name: string 
               value={form.supplierName}
               onChange={(event) => set("supplierName", event.target.value)}
             />
+            <FieldError control={fm.control} name="supplierName" />
           </div>
         </div>
+        <FormErrorSummary control={fm.control} names={["location"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={
-              isPending || !form.batchNo || !form.quantity || !form.mrp || !form.expiryDateISO
+              isPending
             }
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await receiveBatch({
                   drugId: drug.id,
@@ -330,13 +347,13 @@ export function ReceiveBatchButton({ drug }: { drug: { id: string; name: string 
                   purchaseRate: form.purchaseRate || form.mrp,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Stock received")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <PackagePlus />}
@@ -360,7 +377,8 @@ export function AdjustStockButton({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({ quantity: "", type: "ADJUSTMENT", notes: "" })
+  const fm = useZodForm(stockAdjustmentSchema, { defaultValues: { quantity: "", type: "ADJUSTMENT", notes: "" } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -389,6 +407,7 @@ export function AdjustStockButton({
                 <SelectItem value="DISPOSAL">Disposal / write-off</SelectItem>
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="type" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Quantity change</Label>
@@ -398,6 +417,7 @@ export function AdjustStockButton({
               inputMode="numeric"
               placeholder="-5"
             />
+            <FieldError control={fm.control} name="quantity" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Reason</Label>
@@ -407,6 +427,7 @@ export function AdjustStockButton({
               onChange={(event) => setForm((c) => ({ ...c, notes: event.target.value }))}
               placeholder="Physical count correction"
             />
+            <FieldError control={fm.control} name="notes" />
           </div>
         </div>
         <DialogFooter>
@@ -414,8 +435,8 @@ export function AdjustStockButton({
             Cancel
           </Button>
           <Button
-            disabled={isPending || !form.quantity || form.notes.trim().length < 3}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await adjustStock({
                   batchId,
@@ -424,13 +445,13 @@ export function AdjustStockButton({
                   notes: form.notes,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Adjusted")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <SlidersHorizontal />}

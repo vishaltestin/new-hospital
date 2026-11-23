@@ -11,7 +11,9 @@ import { authenticatedAction } from "@/lib/rbac/guard"
 import { changePasswordSchema } from "@/lib/validation/auth"
 import { loginSchema, type LoginInput } from "@/lib/validation/auth"
 import { prisma } from "@/lib/prisma"
+import { AppError } from "@/lib/errors"
 import {
+  type ActionErrorCode,
   actionError,
   actionOk,
   fromZodError,
@@ -30,7 +32,11 @@ export async function loginAction(
   if (!parsed.success) return fromZodError(parsed.error)
 
   const callbackUrl =
-    parsed.data.callbackUrl && parsed.data.callbackUrl.startsWith("/")
+    // Same-origin paths only: "//host" and "/\\host" are protocol-relative
+    // URLs a browser will happily follow off-site (open redirect).
+    parsed.data.callbackUrl &&
+    /^\/(?![\/\\])/.test(parsed.data.callbackUrl) &&
+    !/[\r\n]/.test(parsed.data.callbackUrl)
       ? parsed.data.callbackUrl
       : "/dashboard"
 
@@ -38,6 +44,7 @@ export async function loginAction(
     await signIn("credentials", {
       email: parsed.data.email,
       password: parsed.data.password,
+      otp: parsed.data.otp ?? "",
       redirect: false,
     })
 
@@ -49,7 +56,14 @@ export async function loginAction(
           code: "VALIDATION",
         })
       }
-      return actionError(error.message, { code: "INTERNAL" })
+      // Lockouts and throttling are thrown from `authorize` as AppErrors;
+      // Auth.js wraps them, so unwrap and show the real, safe message.
+      const inner = (error.cause as { err?: unknown } | undefined)?.err
+      if (inner instanceof AppError && inner.expose) {
+        return actionError(inner.message, { code: inner.code as ActionErrorCode })
+      }
+      console.error("[auth] sign-in failed", error.type, inner instanceof Error ? inner.message : "")
+      return actionError("Unable to sign in right now. Please try again.", { code: "INTERNAL" })
     }
     // `signIn` throws a redirect control-flow error on success in some paths.
     if (error instanceof Error && error.message === "NEXT_REDIRECT") {

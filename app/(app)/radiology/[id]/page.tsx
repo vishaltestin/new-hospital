@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, ScanLine, Stethoscope } from "lucide-react"
+import { ArrowLeft, Printer, ScanLine, Stethoscope } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -61,6 +61,13 @@ export default async function StudyPage({ params }: { params: Promise<{ id: stri
                 <ArrowLeft /> Worklist
               </Link>
             </Button>
+            {hasReport ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/print/radiology/${study.id}`} target="_blank">
+                  <Printer /> Print report
+                </Link>
+              </Button>
+            ) : null}
             <StudyActions
               studyId={study.id}
               status={study.status}
@@ -92,7 +99,7 @@ export default async function StudyPage({ params }: { params: Promise<{ id: stri
                 <>
                   {study.findings ? (
                     <div>
-                      <p className="text-muted-foreground mb-1 text-[10px] font-medium uppercase">
+                      <p className="text-muted-foreground mb-1 text-xs font-medium">
                         Findings
                       </p>
                       <p className="whitespace-pre-wrap">{study.findings}</p>
@@ -100,7 +107,7 @@ export default async function StudyPage({ params }: { params: Promise<{ id: stri
                   ) : null}
                   {study.impression ? (
                     <div>
-                      <p className="text-muted-foreground mb-1 text-[10px] font-medium uppercase">
+                      <p className="text-muted-foreground mb-1 text-xs font-medium">
                         Impression
                       </p>
                       <p className="font-medium whitespace-pre-wrap">{study.impression}</p>
@@ -108,7 +115,7 @@ export default async function StudyPage({ params }: { params: Promise<{ id: stri
                   ) : null}
                   {study.recommendation ? (
                     <div>
-                      <p className="text-muted-foreground mb-1 text-[10px] font-medium uppercase">
+                      <p className="text-muted-foreground mb-1 text-xs font-medium">
                         Recommendation
                       </p>
                       <p className="whitespace-pre-wrap">{study.recommendation}</p>

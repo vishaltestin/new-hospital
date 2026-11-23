@@ -224,15 +224,15 @@ export default async function NursingPage({
                 <>
                   <div className="grid grid-cols-3 gap-2 text-center">
                     <div className="rounded border p-1.5">
-                      <p className="text-muted-foreground text-[9px] uppercase">In</p>
+                      <p className="text-muted-foreground text-xs">In</p>
                       <p className="text-xs font-semibold tabular-nums">{io.balance.intake}</p>
                     </div>
                     <div className="rounded border p-1.5">
-                      <p className="text-muted-foreground text-[9px] uppercase">Out</p>
+                      <p className="text-muted-foreground text-xs">Out</p>
                       <p className="text-xs font-semibold tabular-nums">{io.balance.output}</p>
                     </div>
                     <div className="rounded border p-1.5">
-                      <p className="text-muted-foreground text-[9px] uppercase">Net</p>
+                      <p className="text-muted-foreground text-xs">Net</p>
                       <p
                         className={cn(
                           "text-xs font-semibold tabular-nums",

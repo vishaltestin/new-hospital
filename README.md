@@ -1,4 +1,4 @@
-# Meridian HMS
+# DigitalFueled HMS
 
 Hospital Management System built on Next.js 16 (App Router), React 19, TypeScript, Tailwind v4,
 shadcn/ui, Prisma 7 + MySQL/MariaDB, and Auth.js v5.
@@ -92,26 +92,26 @@ npm run dev                 # http://localhost:3000
 
 ### Demo accounts
 
-All seeded accounts use the password **`Meridian#2026`**.
+All seeded accounts use the password **`DigitalFueled#2026`**.
 
 | Role                   | Email                        | Sees                                          |
 | ---------------------- | ---------------------------- | --------------------------------------------- |
-| Super Administrator    | `admin@meridian.health`      | Everything, including settings & role editing |
-| Hospital Administrator | `meera.nair@meridian.health` | Everything except destructive system changes  |
-| Doctor                 | `dr.rao@meridian.health`     | Patients, records, clinical orders            |
-| Nurse                  | `nurse.k@meridian.health`    | Wards, observations, handover                 |
-| Front Desk             | `reception@meridian.health`  | Registration, appointments, OPD               |
-| Lab Technician         | `lab@meridian.health`        | Lab orders & results                          |
-| Radiologist            | `radiology@meridian.health`  | Imaging & reporting                           |
-| Pharmacist             | `pharmacy@meridian.health`   | Dispensing, batches & stock ledger            |
-| Blood Bank Officer     | `bloodbank@meridian.health`  | Donors, units, serology, crossmatch & issue   |
-| Billing Officer        | `billing@meridian.health`    | Invoices, payments, tariffs                   |
-| Insurance Officer      | `insurance@meridian.health`  | Claims & settlements                          |
-| HR Manager             | `hr@meridian.health`         | Staff, rosters, payroll prep                  |
-| Stores                 | `stores@meridian.health`     | Inventory & procurement                       |
-| Support Services       | `support@meridian.health`    | Housekeeping, maintenance, fleet              |
-| Auditor                | `auditor@meridian.health`    | Read-only + audit trail                       |
-| Patient (portal only)  | `patient@meridian.health`    | Their own appointments, results, bills — and nothing else |
+| Super Administrator    | `admin@digitalfueled.com`      | Everything, including settings & role editing |
+| Hospital Administrator | `meera.nair@digitalfueled.com` | Everything except destructive system changes  |
+| Doctor                 | `dr.rao@digitalfueled.com`     | Patients, records, clinical orders            |
+| Nurse                  | `nurse.k@digitalfueled.com`    | Wards, observations, handover                 |
+| Front Desk             | `reception@digitalfueled.com`  | Registration, appointments, OPD               |
+| Lab Technician         | `lab@digitalfueled.com`        | Lab orders & results                          |
+| Radiologist            | `radiology@digitalfueled.com`  | Imaging & reporting                           |
+| Pharmacist             | `pharmacy@digitalfueled.com`   | Dispensing, batches & stock ledger            |
+| Blood Bank Officer     | `bloodbank@digitalfueled.com`  | Donors, units, serology, crossmatch & issue   |
+| Billing Officer        | `billing@digitalfueled.com`    | Invoices, payments, tariffs                   |
+| Insurance Officer      | `insurance@digitalfueled.com`  | Claims & settlements                          |
+| HR Manager             | `hr@digitalfueled.com`         | Staff, rosters, payroll prep                  |
+| Stores                 | `stores@digitalfueled.com`     | Inventory & procurement                       |
+| Support Services       | `support@digitalfueled.com`    | Housekeeping, maintenance, fleet              |
+| Auditor                | `auditor@digitalfueled.com`    | Read-only + audit trail                       |
+| Patient (portal only)  | `patient@digitalfueled.com`    | Their own appointments, results, bills — and nothing else |
 
 Sign in as the nurse and then try `/admin/users` — you will be redirected to `/forbidden` and the
 denial will appear in the audit trail.
@@ -427,6 +427,22 @@ Permission changes take effect on the user's next request (token version bump).
 - All mutations: Zod-validated server-side, authorised, audited, and returned through a single
   `ActionResult` union so stack traces never reach the browser.
 - PHI reads are logged; audit snapshots redact password hashes and national IDs.
+- Password reset: self-service at `/forgot-password` (identical reply whether or not the address
+  exists; per-IP and per-address limits) and a helpdesk "Send reset link" in Admin › Users.
+  Links are single-use, stored as SHA-256 hashes, expire in 30 minutes, retire earlier links,
+  are claimed atomically, and on use bump `tokenVersion` (signs out everywhere) and clear lockout.
+- Two-factor sign-in (TOTP, RFC 6238): optional per user from Profile, works with any authenticator
+  app. The secret is AES-256-GCM encrypted at rest (key derived from `AUTH_SECRET`, or
+  `TOTP_ENCRYPTION_KEY`), a code is accepted once (replay-proof), wrong codes count toward the
+  account lockout, and ten single-use recovery codes are stored only as hashes. Admins with
+  `user:reset` can reset a user's 2FA (lost phone), which also signs them out everywhere.
+- Idle sign-out: shared workstations sign out after `NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES` (default
+  15) with a one-minute warning; activity in any tab keeps all tabs alive and signing out in one
+  tab signs out the rest. A revoked session (password change, suspension, 2FA reset) now lands
+  cleanly on the sign-in page instead of looping.
+- Rate limits (sign-in, public booking, password reset) are counted in the `RateLimitBucket`
+  table, so they hold across every app instance; an in-process window takes over if the
+  database is unreachable.
 - Security headers (nosniff, referrer policy, permissions policy) on every response; frame
   blocking and CSP added in production builds only, so the hosted preview stays usable.
 
@@ -595,3 +611,82 @@ card with BSA and mean arterial pressure.
 
 Architecture details and the "add a module in six files" recipe live in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Public website & online booking
+
+| Path | What it is |
+| --- | --- |
+| `/` | Landing page — live "next available" slots, specialities, consultants, services |
+| `/specialities` | Every clinical/diagnostic department with its team |
+| `/our-doctors`, `/our-doctors/[id]` | Consultant directory and profiles (clinic timings, fees) |
+| `/book` | 3-step booking: doctor → live slot → patient details → instant appointment number |
+| `/about`, `/contact` | Hospital story, hours, emergency line, directions |
+
+Online bookings create (or reuse — same name + mobile) the patient record, use the same
+SERIALIZABLE slot guard as staff bookings, and are tagged `source = ONLINE` so they appear
+in the front-desk appointment list. Abuse controls: honeypot field, per-IP and per-mobile
+rate limits, 30-day booking horizon, server-side zod re-validation.
+
+## Load & concurrency testing
+
+```bash
+npm run build && npm start            # test against a production server
+SERVER_LOG=/path/to/server.log python3 scripts/stress-test.py   # all scenarios
+python3 scripts/stress-test.py public_booking login_bruteforce  # pick scenarios
+```
+
+Scenarios race real server actions: concurrent registrations, duplicate patients, double
+payments, double invoicing, double dispensing, bed contention, same-patient admissions,
+staff and public slot races, public-form abuse, parallel password guessing, and a
+120-request read burst. The script mutates data — reseed afterwards. `GET /api/health`
+reports database readiness for load balancers.
+
+## Forms
+
+Every data-entry form uses **react-hook-form + zod**, validated against the *same* schemas the
+server actions enforce (`lib/validation/*`):
+
+- `useZodForm(schema, { defaultValues })` — by default derives a lenient, field-scoped client
+  schema (`lib/forms/form-schema.ts`): only fields the form edits are checked, string inputs are
+  coerced the way the server will coerce them, and zod's built-in wording is turned into plain
+  messages. Pass `scope: "full"` to apply a schema (with its refinements) as-is.
+- `useField(form, name)` / `useFormValues(form)` — drop-in replacements for `useState`.
+- `<FieldError control name />` — inline message; also flags the control above it with
+  `aria-invalid` (red outline + screen-reader state). `applyServerErrors(form, result)` maps a
+  failed action's `fieldErrors` back onto the fields.
+
+`scripts/codemods/formify.cjs` is the AST codemod that converted the existing dialogs.
+
+## Printable diagnostic reports
+
+`/print/lab/[orderId]` and `/print/radiology/[studyId]` render A4 reports on the hospital
+letterhead: results grouped by section with H/L/critical flags and reference intervals, verifier
+signature blocks, and a PROVISIONAL / PRELIMINARY watermark until everything is verified. Staff
+reach them from the lab order or imaging study ("Print report"); patients get a "Print / PDF"
+link on Portal › Results and can print only their *own verified* results. Every print is logged
+as a PHI view.
+
+## Patient portal booking
+
+Signed-in patients book from Portal › Appointments (doctor → day → live slot) and cancel their
+own bookings up to 2 hours before. Bookings are tagged `source = PORTAL`, use the same
+SERIALIZABLE slot guard as staff and website bookings, and are limited to one per doctor per
+day and five upcoming appointments.
+
+## Email & password reset
+
+Set `SMTP_URL` and `MAIL_FROM` (see `.env.example`) to deliver reset links by email. Without
+them the app still works: each message is printed to the server log as a `[mail:outbox]` entry,
+and administrators can hand a link over from Admin › Users › Send reset link.
+
+## Browser test scripts
+
+```bash
+python3 scripts/forms-e2e.py        # RHF + zod: inline errors, nothing written when invalid
+SERVER_LOG=/path/to/server.log python3 scripts/features-e2e.py   # reset flows, OT reschedule,
+                                                                  # roster, attendance, stores…
+python3 scripts/security-portal-e2e.py   # 2FA, idle sign-out, report printing, portal booking
+```
+
+Both expect a freshly seeded database and a running server. See also `AUDIT.md`.
+

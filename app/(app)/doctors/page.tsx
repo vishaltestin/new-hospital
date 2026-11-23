@@ -23,7 +23,7 @@ export default async function DoctorsPage() {
   })
 
   const [doctors, candidates, departments] = await Promise.all([
-    listDoctors(context),
+    listDoctors(context, { includeInactive: context.can("doctor:manage") }),
     context.can("doctor:manage")
       ? listUnprofiledDoctors(context)
       : Promise.resolve([]),
@@ -69,7 +69,10 @@ export default async function DoctorsPage() {
             ]
 
             return (
-              <Card key={doctor.id} className="flex flex-col">
+              <Card
+                key={doctor.id}
+                className={doctor.isActive ? "flex flex-col" : "flex flex-col opacity-60"}
+              >
                 <CardHeader className="pb-2">
                   <div className="flex items-start gap-2.5">
                     <Avatar className="size-10">
@@ -86,7 +89,11 @@ export default async function DoctorsPage() {
                         {doctor.department?.name ?? "Unassigned"}
                       </p>
                     </div>
-                    {doctor.isAcceptingAppointments ? (
+                    {!doctor.isActive ? (
+                      <Badge variant="outline" className="text-[10px] font-normal">
+                        inactive
+                      </Badge>
+                    ) : doctor.isAcceptingAppointments ? (
                       <Badge
                         variant="secondary"
                         className="text-[10px] font-normal"

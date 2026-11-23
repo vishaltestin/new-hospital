@@ -1,33 +1,39 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { ArrowRightLeft, ClipboardList, Package, Search, ShoppingCart, Wallet } from "lucide-react"
+import {
+  ArrowRightLeft,
+  ClipboardList,
+  Package,
+  Search,
+  ShoppingCart,
+  Wallet,
+} from "lucide-react"
 
 import { PageHeader } from "@/components/page-header"
 import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { BelowReorderPill } from "@/components/operations/status-badges"
-import { IssueStockDialog, StockMovementDialog, StoreItemDialog } from "@/components/operations/inventory-forms"
+import {
+  IssueStockDialog,
+  StockMovementDialog,
+  StoreItemDialog,
+} from "@/components/operations/inventory-forms"
+import { StoreLocationsDialog } from "@/components/operations/store-locations-dialog"
 import { requirePermission } from "@/lib/rbac/guard"
 import {
   getInventorySummary,
   getReorderQueue,
   getStockBoard,
   listFacilityDepartments,
+  listAllStoreLocations,
   listIssues,
   listStoreItems,
   listWardOptions,
 } from "@/lib/queries/inventory"
 import { formatCurrency, formatDateTime, titleCase } from "@/lib/format"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Stores & inventory" }
 export const dynamic = "force-dynamic"
@@ -37,18 +43,22 @@ export default async function InventoryPage({
 }: {
   searchParams: Promise<{ locationId?: string; q?: string }>
 }) {
-  const context = await requirePermission("inventory:read", { nextPath: "/inventory" })
+  const context = await requirePermission("inventory:read", {
+    nextPath: "/inventory",
+  })
   const params = await searchParams
 
-  const [board, summary, reorder, issues, items, wards, departments] = await Promise.all([
-    getStockBoard(context, { locationId: params.locationId, q: params.q }),
-    getInventorySummary(context),
-    getReorderQueue(context),
-    listIssues(context),
-    listStoreItems(context),
-    listWardOptions(context),
-    listFacilityDepartments(context),
-  ])
+  const [board, summary, reorder, issues, items, wards, departments, allStores] =
+    await Promise.all([
+      getStockBoard(context, { locationId: params.locationId, q: params.q }),
+      getInventorySummary(context),
+      getReorderQueue(context),
+      listIssues(context),
+      listStoreItems(context),
+      listWardOptions(context),
+      listFacilityDepartments(context),
+      listAllStoreLocations(context),
+    ])
 
   const canManage = context.can("inventory:manage")
   const canIssue = context.can("inventory:issue")
@@ -71,7 +81,10 @@ export default async function InventoryPage({
         title="Stores & inventory"
         description="Stock on the shelf, what has left it, and what has to be bought before the ward asks."
         icon={Package}
-        breadcrumb={[{ label: "Dashboard", href: "/dashboard" }, { label: "Inventory" }]}
+        breadcrumb={[
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Inventory" },
+        ]}
         actions={
           <>
             <Button asChild size="sm" variant="ghost">
@@ -93,6 +106,12 @@ export default async function InventoryPage({
               />
             ) : null}
             {canManage ? <StoreItemDialog /> : null}
+            {canManage ? (
+              <StoreLocationsDialog
+                stores={allStores}
+                wards={wards.map((ward) => ({ id: ward.id, label: ward.name }))}
+              />
+            ) : null}
             {canIssue ? (
               <IssueStockDialog
                 locations={storeOptions}
@@ -125,7 +144,11 @@ export default async function InventoryPage({
           label="At reorder level"
           value={summary.belowReorder}
           icon={ClipboardList}
-          hint={reorder.length > 0 ? `${reorder.length} to replenish` : "nothing to buy"}
+          hint={
+            reorder.length > 0
+              ? `${reorder.length} to replenish`
+              : "nothing to buy"
+          }
         />
         <StatCard
           label="Issues raised"
@@ -142,7 +165,7 @@ export default async function InventoryPage({
             <select
               name="locationId"
               defaultValue={board.locationId ?? ""}
-              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              className="h-7 rounded-md border border-input bg-background px-2 text-xs"
             >
               {board.locations.map((location) => (
                 <option key={location.id} value={location.id}>
@@ -163,49 +186,54 @@ export default async function InventoryPage({
         </CardHeader>
         <CardContent className="p-0">
           {board.rows.length === 0 ? (
-            <p className="text-muted-foreground p-6 text-center text-sm">
-              Nothing is stocked at this store yet. A goods receipt is what puts stock on the shelf.
+            <p className="p-6 text-center text-sm text-muted-foreground">
+              Nothing is stocked at this store yet. A goods receipt is what puts
+              stock on the shelf.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Item</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead className="text-right">On hand</TableHead>
-                  <TableHead className="text-right">Reorder at</TableHead>
-                  <TableHead className="text-right">Unit cost</TableHead>
-                  <TableHead className="text-right">Value</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {board.rows.map((row) => (
-                  <TableRow key={row.itemId}>
-                    <TableCell>
+            <DataGrid
+              bare
+              searchable={false}
+              columns={[
+                { id: "item", header: "Item", wrap: true },
+                { id: "category", header: "Category" },
+                { id: "on_hand", header: "On hand", align: "right" },
+                { id: "reorder_at", header: "Reorder at", align: "right" },
+                { id: "unit_cost", header: "Unit cost", align: "right" },
+                { id: "value", header: "Value", align: "right" },
+                { id: "actions", header: "", align: "right", sortable: false },
+              ]}
+              rows={board.rows.map((row) => ({
+                id: String(row.itemId),
+                cells: {
+                  item: (
+                    <>
                       <p className="text-sm font-medium">{row.name}</p>
-                      <p className="text-muted-foreground font-mono text-[11px]">{row.code}</p>
-                    </TableCell>
-                    <TableCell className="text-xs">{titleCase(row.category)}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {row.quantity} <span className="text-muted-foreground text-[11px]">{row.unit}</span>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-right tabular-nums">
-                      {row.reorderLevel}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCurrency(row.unitCost)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCurrency(row.value)}
-                    </TableCell>
-                    <TableCell className="text-right">
+                      <p className="font-mono text-[11px] text-muted-foreground">
+                        {row.code}
+                      </p>
+                    </>
+                  ),
+                  category: <>{titleCase(row.category)}</>,
+                  on_hand: (
+                    <>
+                      {row.quantity}{" "}
+                      <span className="text-[11px] text-muted-foreground">
+                        {row.unit}
+                      </span>
+                    </>
+                  ),
+                  reorder_at: <>{row.reorderLevel}</>,
+                  unit_cost: <>{formatCurrency(row.unitCost)}</>,
+                  value: <>{formatCurrency(row.value)}</>,
+                  actions: (
+                    <>
                       <BelowReorderPill below={row.belowReorder} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                    </>
+                  ),
+                },
+              }))}
+            />
           )}
         </CardContent>
       </Card>
@@ -214,22 +242,27 @@ export default async function InventoryPage({
         <Card>
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <CardTitle className="text-sm">Replenishment queue</CardTitle>
-            <span className="text-muted-foreground text-[11px]">to twice the reorder level</span>
+            <span className="text-[11px] text-muted-foreground">
+              to twice the reorder level
+            </span>
           </CardHeader>
           <CardContent className="p-0">
             {reorder.length === 0 ? (
-              <p className="text-muted-foreground p-6 text-center text-sm">
+              <p className="p-6 text-center text-sm text-muted-foreground">
                 Every item is above its reorder level.
               </p>
             ) : (
               <div className="divide-y">
                 {reorder.slice(0, 10).map((row) => (
-                  <div key={row.itemId} className="flex items-center justify-between px-4 py-2">
+                  <div
+                    key={row.itemId}
+                    className="flex items-center justify-between px-4 py-2"
+                  >
                     <div>
                       <p className="text-sm">{row.name}</p>
-                      <p className="text-muted-foreground text-[11px]">
-                        {row.onHand} in stock · level {row.reorderLevel} · order {row.suggestedQty}{" "}
-                        {row.unit}
+                      <p className="text-[11px] text-muted-foreground">
+                        {row.onHand} in stock · level {row.reorderLevel} · order{" "}
+                        {row.suggestedQty} {row.unit}
                       </p>
                     </div>
                     <span className="text-xs tabular-nums">
@@ -253,7 +286,7 @@ export default async function InventoryPage({
           </CardHeader>
           <CardContent className="p-0">
             {issues.length === 0 ? (
-              <p className="text-muted-foreground p-6 text-center text-sm">
+              <p className="p-6 text-center text-sm text-muted-foreground">
                 Nothing has been issued from the store yet.
               </p>
             ) : (
@@ -262,13 +295,14 @@ export default async function InventoryPage({
                   <div key={issue.id} className="px-4 py-2">
                     <div className="flex items-center justify-between">
                       <p className="font-mono text-xs">{issue.issueNo}</p>
-                      <span className="text-muted-foreground text-[11px]">
+                      <span className="text-[11px] text-muted-foreground">
                         {formatDateTime(issue.createdAt)}
                       </span>
                     </div>
-                    <p className="text-muted-foreground text-[11px]">
+                    <p className="text-[11px] text-muted-foreground">
                       {issue.ward?.name ?? issue.location.name} ·{" "}
-                      {issue.lines.length} item{issue.lines.length === 1 ? "" : "s"}
+                      {issue.lines.length} item
+                      {issue.lines.length === 1 ? "" : "s"}
                       {issue.issuedBy ? ` · ${issue.issuedBy.name}` : ""}
                     </p>
                   </div>

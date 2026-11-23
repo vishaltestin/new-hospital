@@ -29,6 +29,7 @@ import {
   unitScreeningSchema,
 } from "@/lib/validation/pharmacy"
 import { isAboCompatible, requireIssuableUnit } from "@/lib/pharmacy/stock"
+import { withTx } from "@/lib/db/tx"
 
 const DAY_MS = 86_400_000
 
@@ -61,7 +62,7 @@ export const registerDonor = protectedAction<
     return actionError("Your account is not attached to a facility.", { code: "FORBIDDEN" })
   }
 
-  const donor = await prisma.$transaction(async (tx) => {
+  const donor = await withTx(async (tx) => {
     const sequence = await consumeSequence(tx, "blood.donor")
     return tx.bloodDonor.create({
       data: {
@@ -101,7 +102,7 @@ export const collectBloodUnit = protectedAction<
   const shelfLife = SHELF_LIFE_DAYS[data.component] ?? 35
   const expiresAt = new Date(collectedAt.getTime() + shelfLife * DAY_MS)
 
-  const unit = await prisma.$transaction(async (tx) => {
+  const unit = await withTx(async (tx) => {
     const sequence = await consumeSequence(tx, "blood.unit")
     const created = await tx.bloodUnit.create({
       data: {
@@ -230,7 +231,7 @@ export const createTransfusionRequest = protectedAction<
   })
   if (!patient) return actionError("Patient not found.", { code: "NOT_FOUND" })
 
-  const request = await prisma.$transaction(async (tx) => {
+  const request = await withTx(async (tx) => {
     const sequence = await consumeSequence(tx, "blood.request")
     return tx.transfusionRequest.create({
       data: {
@@ -315,7 +316,7 @@ export const crossmatchUnit = protectedAction<
 
   const aboOk = isAboCompatible(unit.bloodGroup, request.bloodGroup, request.component)
 
-  const crossmatch = await prisma.$transaction(async (tx) => {
+  const crossmatch = await withTx(async (tx) => {
     const created = await tx.crossMatch.upsert({
       where: { requestId_unitId: { requestId: request.id, unitId: unit.id } },
       update: {
@@ -408,7 +409,7 @@ export const releaseBloodUnit = protectedAction<
     return actionError("All requested units have already been issued.", { code: "CONFLICT" })
   }
 
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     await tx.crossMatch.update({
       where: { id: crossmatch.id },
       data: {
@@ -464,7 +465,7 @@ export const markTransfused = protectedAction<unknown, { id: string }>(
       })
     }
 
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.transfusionRequest.update({
         where: { id: request.id },
         data: { status: "TRANSFUSED" },
@@ -503,7 +504,7 @@ export const cancelTransfusionRequest = protectedAction<unknown, { id: string }>
       })
     }
 
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.transfusionRequest.update({
         where: { id: request.id },
         data: { status: "CANCELLED" },
@@ -539,7 +540,7 @@ export const crossmatchResult = protectedAction<unknown, { id: string }>(
       return actionError("This unit has already been released.", { code: "CONFLICT" })
     }
 
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.crossMatch.update({
         where: { id: crossmatch.id },
         data: {

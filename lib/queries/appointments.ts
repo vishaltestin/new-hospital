@@ -30,7 +30,7 @@ export async function listAppointments(
     ]
   }
 
-  const [rows, total] = await prisma.$transaction([
+  const [rows, total] = await Promise.all([
     prisma.appointment.findMany({
       where,
       orderBy: [{ scheduledStart: "asc" }],
@@ -71,7 +71,8 @@ export async function listAppointments(
   ])
 
   return {
-    rows,
+    // Decimal is not serialisable across the server/client boundary.
+    rows: rows.map((row) => ({ ...row, fee: row.fee == null ? null : row.fee.toString() })),
     total,
     page: query.page,
     pageSize: query.pageSize,

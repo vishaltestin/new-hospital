@@ -26,7 +26,9 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { chartIcuObservation, endCriticalCare, startCriticalCare } from "@/lib/actions/icu"
-import { CRITICAL_CARE_LEVELS } from "@/lib/validation/criticalcare"
+import { CRITICAL_CARE_LEVELS, startCriticalCareSchema, icuObservationSchema, endCriticalCareSchema } from "@/lib/validation/criticalcare"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
 
 type Admission = {
   id: string
@@ -58,12 +60,22 @@ export function StartCriticalCareDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [admissionId, setAdmissionId] = useState("")
-  const [bedId, setBedId] = useState("none")
-  const [level, setLevel] = useState("ICU")
-  const [reason, setReason] = useState("")
-  const [dailyCharge, setDailyCharge] = useState("")
-  const [ventilated, setVentilated] = useState(false)
+  const fm = useZodForm(startCriticalCareSchema, {
+    defaultValues: {
+      admissionId: "",
+      bedId: "none",
+      level: "ICU",
+      reason: "",
+      dailyCharge: "",
+      ventilated: false,
+    },
+  })
+  const [admissionId, setAdmissionId] = useField(fm, "admissionId")
+  const [bedId, setBedId] = useField(fm, "bedId")
+  const [level, setLevel] = useField(fm, "level")
+  const [reason, setReason] = useField(fm, "reason")
+  const [dailyCharge, setDailyCharge] = useField(fm, "dailyCharge")
+  const [ventilated, setVentilated] = useField(fm, "ventilated")
 
   const available = beds.filter((bed) => bed.status === "AVAILABLE")
 
@@ -101,6 +113,7 @@ export function StartCriticalCareDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="admissionId" />
             {admissions.length === 0 ? (
               <p className="text-muted-foreground text-[11px]">
                 No live inpatients — admit the patient from the ward board first.
@@ -124,6 +137,7 @@ export function StartCriticalCareDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="bedId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Level of care</Label>
@@ -139,6 +153,7 @@ export function StartCriticalCareDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="level" />
             </div>
           </div>
 
@@ -150,6 +165,7 @@ export function StartCriticalCareDialog({
               onChange={(event) => setReason(event.target.value)}
               placeholder="Post-op respiratory failure, needs invasive ventilation"
             />
+            <FieldError control={fm.control} name="reason" />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -161,6 +177,7 @@ export function StartCriticalCareDialog({
                 inputMode="decimal"
                 placeholder="0"
               />
+              <FieldError control={fm.control} name="dailyCharge" />
               <p className="text-muted-foreground text-[10px]">
                 Leave blank to accrue nothing until the tariff is agreed.
               </p>
@@ -171,6 +188,7 @@ export function StartCriticalCareDialog({
                 checked={ventilated}
                 onChange={(event) => setVentilated(event.target.checked)}
               />
+              <FieldError control={fm.control} name="ventilated" />
               Ventilated on arrival
             </label>
           </div>
@@ -181,8 +199,8 @@ export function StartCriticalCareDialog({
             Cancel
           </Button>
           <Button
-            disabled={isPending || !admissionId || reason.trim().length < 3}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await startCriticalCare({
                   admissionId,
@@ -193,14 +211,14 @@ export function StartCriticalCareDialog({
                   ventilated,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Critical-care stay started")
                 setOpen(false)
                 if (result.data?.id) router.push(`/icu/${result.data.id}`)
                 else router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <BedDouble />}
@@ -223,8 +241,14 @@ export function ChartObservationDialog({
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [values, setValues] = useState<Record<string, string>>({})
-  const [ventMode, setVentMode] = useState("ROOM_AIR")
-  const [notes, setNotes] = useState("")
+  const fm = useZodForm(icuObservationSchema, {
+    defaultValues: {
+      ventMode: "ROOM_AIR",
+      notes: "",
+    },
+  })
+  const [ventMode, setVentMode] = useField(fm, "ventMode")
+  const [notes, setNotes] = useField(fm, "notes")
 
   const set = (key: string) => (event: React.ChangeEvent<HTMLInputElement>) =>
     setValues((current) => ({ ...current, [key]: event.target.value }))
@@ -260,7 +284,7 @@ export function ChartObservationDialog({
 
   const block = (title: string, fields: [string, string][]) => (
     <div className="space-y-1.5">
-      <p className="text-muted-foreground text-[10px] font-medium uppercase">{title}</p>
+      <p className="text-muted-foreground text-xs font-medium">{title}</p>
       <div className="grid grid-cols-3 gap-2">
         {fields.map(([key, label]) => (
           <div key={key} className="space-y-1">
@@ -294,7 +318,7 @@ export function ChartObservationDialog({
           {block("Vitals", VITALS)}
           {block("Neuro & metabolic", NEURO)}
           <div className="space-y-1.5">
-            <p className="text-muted-foreground text-[10px] font-medium uppercase">Ventilation</p>
+            <p className="text-muted-foreground text-xs font-medium">Ventilation</p>
             <div className="grid gap-2 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label className="text-[11px]">Mode</Label>
@@ -310,6 +334,7 @@ export function ChartObservationDialog({
                     ))}
                   </SelectContent>
                 </Select>
+                <FieldError control={fm.control} name="ventMode" />
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {VENT.map(([key, label]) => (
@@ -329,6 +354,7 @@ export function ChartObservationDialog({
           <div className="space-y-1.5">
             <Label className="text-xs">Notes</Label>
             <Textarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} />
+            <FieldError control={fm.control} name="notes" />
           </div>
         </div>
 
@@ -338,7 +364,7 @@ export function ChartObservationDialog({
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await chartIcuObservation({
                   stayId,
@@ -364,13 +390,13 @@ export function ChartObservationDialog({
                   notes: notes || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Chart updated")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Stethoscope />}
@@ -392,7 +418,12 @@ export function EndCriticalCareButton({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [note, setNote] = useState("")
+  const fm = useZodForm(endCriticalCareSchema, {
+    defaultValues: {
+      note: "",
+    },
+  })
+  const [note, setNote] = useField(fm, "note")
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -419,6 +450,7 @@ export function EndCriticalCareButton({
             onChange={(event) => setNote(event.target.value)}
             placeholder="Weaned to nasal oxygen, stepped down to HDU"
           />
+          <FieldError control={fm.control} name="note" />
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
@@ -426,17 +458,17 @@ export function EndCriticalCareButton({
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await endCriticalCare({ stayId, note: note || null })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Stay closed")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <LogOut />}

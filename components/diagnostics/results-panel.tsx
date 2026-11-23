@@ -11,6 +11,7 @@ import {
 import { formatResultValue } from "@/lib/diagnostics/results"
 import { formatDate, formatDateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { DataGrid } from "@/components/data-grid"
 
 export interface ChartLabOrder {
   id: string
@@ -100,17 +101,33 @@ export function ResultsPanel({
             </span>
           </div>
 
-          <table className="mt-1.5 w-full text-[11px]">
-            <tbody className="divide-y">
-              {order.labItems.map((item) => {
-                const flagged =
-                  item.flag === "CRITICAL_LOW" || item.flag === "CRITICAL_HIGH"
-                return (
-                  <tr key={item.id}>
-                    <td className="py-1 pr-2">{item.testName}</td>
-                    <td
+          <DataGrid
+            bare
+            dense
+            searchable={false}
+            className="mt-1.5"
+            columns={[
+              { id: "test", header: "Test", wrap: true },
+              { id: "result", header: "Result", align: "right" },
+              {
+                id: "reference",
+                header: "Reference",
+                align: "right",
+                hideBelow: "sm",
+                wrap: true,
+              },
+              { id: "flag", header: "Flag", align: "right", sortable: false },
+            ]}
+            rows={order.labItems.map((item) => {
+              const flagged =
+                item.flag === "CRITICAL_LOW" || item.flag === "CRITICAL_HIGH"
+              return {
+                id: item.id,
+                cells: {
+                  test: item.testName,
+                  result: (
+                    <span
                       className={cn(
-                        "py-1 pr-2 text-right tabular-nums",
                         flagged && "font-semibold text-destructive",
                         item.flag === "HIGH" || item.flag === "LOW"
                           ? "text-amber-700 dark:text-amber-400"
@@ -125,20 +142,20 @@ export function ResultsPanel({
                             unit: item.unit,
                           })
                         : "pending"}
-                    </td>
-                    <td className="py-1 pr-2 text-right text-[10px] text-muted-foreground tabular-nums">
+                    </span>
+                  ),
+                  reference: (
+                    <span className="text-xs text-muted-foreground">
                       {item.refLow != null && item.refHigh != null
                         ? `${toNumber(item.refLow)}–${toNumber(item.refHigh)}`
                         : (item.refText ?? "")}
-                    </td>
-                    <td className="py-1 text-right">
-                      <ResultFlagBadge flag={item.flag} />
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                    </span>
+                  ),
+                  flag: <ResultFlagBadge flag={item.flag} />,
+                },
+              }
+            })}
+          />
         </div>
       ))}
 

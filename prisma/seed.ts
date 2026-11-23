@@ -13,8 +13,9 @@ import "dotenv/config"
 import { PrismaMariaDb } from "@prisma/adapter-mariadb"
 import bcrypt from "bcryptjs"
 
-import { PrismaClient } from "../generated/prisma/client"
+import { PrismaClient, type Prisma } from "../generated/prisma/client"
 import { lineTotals } from "../lib/billing/money"
+import { defaultRouteForForm } from "../lib/pharmacy/routes"
 import { computePayslip } from "../lib/hr/rules"
 import { PERMISSION_CATALOGUE } from "../lib/rbac/permissions"
 import { SYSTEM_ROLES, resolveRolePermissions } from "../lib/rbac/roles"
@@ -39,7 +40,7 @@ const prisma = new PrismaClient({
   }),
 })
 
-const DEMO_PASSWORD = "Meridian#2026"
+const DEMO_PASSWORD = "DigitalFueled#2026"
 
 const DEPARTMENTS = [
   {
@@ -47,42 +48,49 @@ const DEPARTMENTS = [
     name: "Cardiology",
     type: "CLINICAL",
     location: "Block B · 2nd floor",
+    description: "Heart care from ECG and echo to interventional cardiology, with a cardiac-monitored ward and a round-the-clock chest-pain pathway.",
   },
   {
     code: "GENMED",
     name: "General Medicine",
     type: "CLINICAL",
     location: "Block A · 1st floor",
+    description: "First stop for fever, infections, diabetes, blood pressure and long-term conditions — with same-day lab results for most tests.",
   },
   {
     code: "ORTHO",
     name: "Orthopaedics",
     type: "CLINICAL",
     location: "Block C · 1st floor",
+    description: "Fractures, joint pain, sports injuries and joint replacement, supported by in-house physiotherapy and digital X-ray.",
   },
   {
     code: "PAED",
     name: "Paediatrics",
     type: "CLINICAL",
     location: "Block A · 3rd floor",
+    description: "Child-friendly care for newborns to teenagers: vaccinations, growth checks, and a dedicated paediatric ward.",
   },
   {
     code: "SURG",
     name: "General Surgery",
     type: "CLINICAL",
     location: "Block C · 2nd floor",
+    description: "Laparoscopic and open surgery for gallbladder, hernia, appendix and GI conditions, with day-care options where safe.",
   },
   {
     code: "EMER",
     name: "Emergency",
     type: "CLINICAL",
     location: "Ground floor · East wing",
+    description: "24×7 emergency department with triage on arrival, resuscitation bays and an on-site ambulance fleet.",
   },
   {
     code: "ICU",
     name: "Critical Care (ICU)",
     type: "CLINICAL",
     location: "Block B · 4th floor",
+    description: "Critical-care unit with continuous monitoring, ventilators and intensivists on site day and night.",
   },
   {
     code: "OT",
@@ -95,12 +103,14 @@ const DEPARTMENTS = [
     name: "Laboratory",
     type: "DIAGNOSTIC",
     location: "Ground floor · West wing",
+    description: "In-house pathology lab — haematology, biochemistry and microbiology, with reports delivered to your patient portal.",
   },
   {
     code: "RAD",
     name: "Radiology",
     type: "DIAGNOSTIC",
     location: "Ground floor · West wing",
+    description: "Digital X-ray, ultrasound and CT with radiologist-reported results, usually within the same day.",
   },
   {
     code: "PHARM",
@@ -114,6 +124,7 @@ const DEPARTMENTS = [
     name: "Blood Bank",
     type: "DIAGNOSTIC",
     location: "Ground floor · West wing",
+    description: "Licensed blood bank with component separation and cross-matching for surgical and emergency needs.",
   },
   {
     code: "HK",
@@ -150,7 +161,7 @@ const DEPARTMENTS = [
 const DEMO_USERS = [
   {
     name: "Vikram Sethi",
-    email: "admin@meridian.health",
+    email: "admin@digitalfueled.com",
     role: "super-admin",
     designation: "Chief Information Officer",
     department: "IT",
@@ -159,7 +170,7 @@ const DEMO_USERS = [
   },
   {
     name: "Meera Nair",
-    email: "meera.nair@meridian.health",
+    email: "meera.nair@digitalfueled.com",
     role: "hospital-admin",
     designation: "Hospital Administrator",
     department: "IT",
@@ -168,7 +179,7 @@ const DEMO_USERS = [
   },
   {
     name: "Dr. Ananya Rao",
-    email: "dr.rao@meridian.health",
+    email: "dr.rao@digitalfueled.com",
     role: "doctor",
     designation: "Consultant Cardiologist",
     department: "CARD",
@@ -177,7 +188,7 @@ const DEMO_USERS = [
   },
   {
     name: "Dr. Kabir Menon",
-    email: "dr.menon@meridian.health",
+    email: "dr.menon@digitalfueled.com",
     role: "doctor",
     designation: "Consultant Physician",
     department: "GENMED",
@@ -185,8 +196,44 @@ const DEMO_USERS = [
     speciality: "Internal Medicine",
   },
   {
+    name: "Dr. Arjun Khanna",
+    email: "dr.khanna@digitalfueled.com",
+    role: "doctor",
+    designation: "Consultant Orthopaedic Surgeon",
+    department: "ORTHO",
+    employeeCode: "EMP-2003",
+    speciality: "Joint Replacement & Sports Medicine",
+  },
+  {
+    name: "Dr. Sana Qureshi",
+    email: "dr.qureshi@digitalfueled.com",
+    role: "doctor",
+    designation: "Consultant Paediatrician",
+    department: "PAED",
+    employeeCode: "EMP-2004",
+    speciality: "Paediatrics & Neonatology",
+  },
+  {
+    name: "Dr. Rahul Bhatia",
+    email: "dr.bhatia@digitalfueled.com",
+    role: "doctor",
+    designation: "Consultant General Surgeon",
+    department: "SURG",
+    employeeCode: "EMP-2005",
+    speciality: "Laparoscopic & GI Surgery",
+  },
+  {
+    name: "Dr. Nidhi Kapoor",
+    email: "dr.kapoor@digitalfueled.com",
+    role: "doctor",
+    designation: "Consultant Physician",
+    department: "GENMED",
+    employeeCode: "EMP-2006",
+    speciality: "Diabetes & Endocrinology",
+  },
+  {
     name: "Kavita Sharma",
-    email: "nurse.k@meridian.health",
+    email: "nurse.k@digitalfueled.com",
     role: "nurse",
     designation: "Senior Staff Nurse",
     department: "NURS",
@@ -195,7 +242,7 @@ const DEMO_USERS = [
   },
   {
     name: "Rohit Verma",
-    email: "reception@meridian.health",
+    email: "reception@digitalfueled.com",
     role: "receptionist",
     designation: "Front Desk Executive",
     department: "FIN",
@@ -204,7 +251,7 @@ const DEMO_USERS = [
   },
   {
     name: "Sanjay Patel",
-    email: "lab@meridian.health",
+    email: "lab@digitalfueled.com",
     role: "lab-technician",
     designation: "Lab Technologist",
     department: "LAB",
@@ -213,7 +260,7 @@ const DEMO_USERS = [
   },
   {
     name: "Dr. Farah Khan",
-    email: "radiology@meridian.health",
+    email: "radiology@digitalfueled.com",
     role: "radiologist",
     designation: "Consultant Radiologist",
     department: "RAD",
@@ -222,7 +269,7 @@ const DEMO_USERS = [
   },
   {
     name: "Neha Gupta",
-    email: "pharmacy@meridian.health",
+    email: "pharmacy@digitalfueled.com",
     role: "pharmacist",
     designation: "Chief Pharmacist",
     department: "PHARM",
@@ -231,7 +278,7 @@ const DEMO_USERS = [
   },
   {
     name: "Arjun Mehta",
-    email: "billing@meridian.health",
+    email: "billing@digitalfueled.com",
     role: "billing-officer",
     designation: "Billing Supervisor",
     department: "FIN",
@@ -240,7 +287,7 @@ const DEMO_USERS = [
   },
   {
     name: "Priya Desai",
-    email: "insurance@meridian.health",
+    email: "insurance@digitalfueled.com",
     role: "insurance-officer",
     designation: "TPA Coordinator",
     department: "FIN",
@@ -249,7 +296,7 @@ const DEMO_USERS = [
   },
   {
     name: "Sunita Iyer",
-    email: "hr@meridian.health",
+    email: "hr@digitalfueled.com",
     role: "hr-manager",
     designation: "HR Manager",
     department: "HR",
@@ -258,7 +305,7 @@ const DEMO_USERS = [
   },
   {
     name: "Kavita Rane",
-    email: "bloodbank@meridian.health",
+    email: "bloodbank@digitalfueled.com",
     role: "blood-bank",
     designation: "Blood Bank Officer",
     department: "PHARM",
@@ -267,7 +314,7 @@ const DEMO_USERS = [
   },
   {
     name: "Ramesh Yadav",
-    email: "stores@meridian.health",
+    email: "stores@digitalfueled.com",
     role: "store-manager",
     designation: "Stores Manager",
     department: "PHARM",
@@ -276,7 +323,7 @@ const DEMO_USERS = [
   },
   {
     name: "Imran Sheikh",
-    email: "support@meridian.health",
+    email: "support@digitalfueled.com",
     role: "support-services",
     designation: "Support Services Lead",
     department: "HK",
@@ -285,7 +332,7 @@ const DEMO_USERS = [
   },
   {
     name: "Deepa Krishnan",
-    email: "auditor@meridian.health",
+    email: "auditor@digitalfueled.com",
     role: "auditor",
     designation: "Internal Auditor",
     department: "FIN",
@@ -517,7 +564,7 @@ const SETTINGS = [
   {
     key: "general.app_name",
     label: "Application name",
-    value: "Meridian HMS",
+    value: "DigitalFueled HMS",
     group: "general",
     type: "STRING",
   },
@@ -574,7 +621,7 @@ const SETTINGS = [
 ] as const
 
 async function main() {
-  console.log("→ Seeding Meridian HMS…")
+  console.log("→ Seeding DigitalFueled HMS…")
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 12)
 
   // ─── Organisation ──────────────────────────────────────────────────────────
@@ -585,17 +632,17 @@ async function main() {
   const organization = existingOrg
     ? await prisma.organization.update({
         where: { id: existingOrg.id },
-        data: { name: "Meridian Health" },
+        data: { name: "DigitalFueled" },
       })
     : await prisma.organization.create({
         data: {
-          name: "Meridian Health",
-          legalName: "Meridian Health Systems Pvt. Ltd.",
+          name: "DigitalFueled",
+          legalName: "DigitalFueled Healthcare Pvt. Ltd.",
           registrationNo: "DL-HOSP-2019-0042",
           taxId: "07AABCM1234D1Z5",
           phone: "+91 11 4567 8900",
-          email: "hello@meridian.health",
-          website: "https://meridian.health",
+          email: "hello@digitalfueled.com",
+          website: "https://digitalfueled.com",
           addressLine1: "12 Ring Road, Lajpat Nagar IV",
           city: "New Delhi",
           state: "Delhi",
@@ -623,7 +670,7 @@ async function main() {
     create: {
       organizationId: organization.id,
       code: "MAIN",
-      name: "Meridian Multispeciality Hospital",
+      name: "DigitalFueled Multispeciality Hospital",
       type: "HOSPITAL",
       phone: "+91 11 4567 8900",
       addressLine1: "12 Ring Road, Lajpat Nagar IV",
@@ -649,6 +696,7 @@ async function main() {
         name: department.name,
         type: department.type,
         location: department.location,
+        description: "description" in department ? department.description : undefined,
       },
       create: {
         facilityId: facility.id,
@@ -656,6 +704,7 @@ async function main() {
         name: department.name,
         type: department.type,
         location: department.location,
+        description: "description" in department ? department.description : undefined,
       },
     })
     departmentByCode.set(department.code, row.id)
@@ -907,7 +956,7 @@ async function main() {
 
   if (patientCount === 0) {
     const doctor = await prisma.user.findUnique({
-      where: { email: "reception@meridian.health" },
+      where: { email: "reception@digitalfueled.com" },
     })
     let sequenceValue = 1
 
@@ -934,7 +983,7 @@ async function main() {
           phone: patient.phone,
           email: `${patient.first.toLowerCase()}.${patient.last.toLowerCase()}@example.com`,
           city: patient.city,
-          state: patient.city === "New Delhi" ? "Delhi" : "—",
+          state: patient.city === "New Delhi" ? "Delhi" : patient.city === "Gurugram" ? "Haryana" : patient.city === "Noida" ? "Uttar Pradesh" : null,
           country: "IN",
           addressLine1: `${100 + index} Sector ${5 + (index % 12)}`,
           emergencyContactName: "Family contact",
@@ -993,7 +1042,7 @@ async function main() {
 
   const DOCTOR_SEED: DoctorSeed[] = [
     {
-      email: "dr.rao@meridian.health",
+      email: "dr.rao@digitalfueled.com",
       department: "CARD",
       speciality: "Interventional Cardiology",
       qualifications: "MBBS, MD, DM (Cardiology)",
@@ -1046,7 +1095,7 @@ async function main() {
       ],
     },
     {
-      email: "dr.menon@meridian.health",
+      email: "dr.menon@digitalfueled.com",
       department: "GENMED",
       speciality: "Internal Medicine",
       qualifications: "MBBS, MD (Internal Medicine)",
@@ -1131,6 +1180,80 @@ async function main() {
           reason: "Ward rounds",
         },
       ],
+    },
+    {
+      email: "dr.khanna@digitalfueled.com",
+      department: "ORTHO",
+      speciality: "Joint Replacement & Sports Medicine",
+      qualifications: "MBBS, MS (Orthopaedics), Fellowship in Arthroplasty",
+      registrationNo: "DMC/2009/17702",
+      consultationFee: 1000,
+      followUpFee: 600,
+      slotMinutes: 20,
+      bio: "Orthopaedic surgeon with fifteen years in knee and hip replacement, arthroscopy and sports injuries. Runs the hospital's fracture and joint-pain clinics.",
+      sessions: [
+        { dayOfWeek: 1, startMinute: 600, endMinute: 840, slotMinutes: 20, maxPatients: 1, room: "OPD-112" },
+        { dayOfWeek: 3, startMinute: 600, endMinute: 840, slotMinutes: 20, maxPatients: 1, room: "OPD-112" },
+        { dayOfWeek: 5, startMinute: 600, endMinute: 840, slotMinutes: 20, maxPatients: 1, room: "OPD-112" },
+        { dayOfWeek: 6, startMinute: 600, endMinute: 780, slotMinutes: 20, maxPatients: 1, room: "OPD-112" },
+      ],
+      exceptions: [],
+    },
+    {
+      email: "dr.qureshi@digitalfueled.com",
+      department: "PAED",
+      speciality: "Paediatrics & Neonatology",
+      qualifications: "MBBS, MD (Paediatrics), Fellowship in Neonatology",
+      registrationNo: "DMC/2013/24418",
+      consultationFee: 900,
+      followUpFee: 500,
+      slotMinutes: 15,
+      bio: "Paediatrician caring for newborns through teenagers — vaccinations, growth and development, asthma and allergy, and newborn follow-up.",
+      sessions: [
+        { dayOfWeek: 1, startMinute: 570, endMinute: 810, slotMinutes: 15, maxPatients: 1, room: "OPD-301" },
+        { dayOfWeek: 2, startMinute: 570, endMinute: 810, slotMinutes: 15, maxPatients: 1, room: "OPD-301" },
+        { dayOfWeek: 3, startMinute: 570, endMinute: 810, slotMinutes: 15, maxPatients: 1, room: "OPD-301" },
+        { dayOfWeek: 4, startMinute: 570, endMinute: 810, slotMinutes: 15, maxPatients: 1, room: "OPD-301" },
+        { dayOfWeek: 5, startMinute: 570, endMinute: 810, slotMinutes: 15, maxPatients: 1, room: "OPD-301" },
+        { dayOfWeek: 6, startMinute: 570, endMinute: 810, slotMinutes: 15, maxPatients: 1, room: "OPD-301" },
+      ],
+      exceptions: [],
+    },
+    {
+      email: "dr.bhatia@digitalfueled.com",
+      department: "SURG",
+      speciality: "Laparoscopic & GI Surgery",
+      qualifications: "MBBS, MS (General Surgery), FMAS",
+      registrationNo: "DMC/2010/19053",
+      consultationFee: 1000,
+      followUpFee: 600,
+      slotMinutes: 20,
+      bio: "General and laparoscopic surgeon — gallbladder, hernia, appendix and GI procedures, with a day-care approach wherever it is safe.",
+      sessions: [
+        { dayOfWeek: 2, startMinute: 660, endMinute: 900, slotMinutes: 20, maxPatients: 1, room: "OPD-214" },
+        { dayOfWeek: 4, startMinute: 660, endMinute: 900, slotMinutes: 20, maxPatients: 1, room: "OPD-214" },
+        { dayOfWeek: 6, startMinute: 660, endMinute: 840, slotMinutes: 20, maxPatients: 1, room: "OPD-214" },
+      ],
+      exceptions: [],
+    },
+    {
+      email: "dr.kapoor@digitalfueled.com",
+      department: "GENMED",
+      speciality: "Diabetes & Endocrinology",
+      qualifications: "MBBS, MD (Medicine), CCEBDM",
+      registrationNo: "DMC/2014/26671",
+      consultationFee: 700,
+      followUpFee: 400,
+      slotMinutes: 15,
+      bio: "Physician focused on diabetes, thyroid and metabolic health. Holds evening clinics for working patients.",
+      sessions: [
+        { dayOfWeek: 1, startMinute: 960, endMinute: 1140, slotMinutes: 15, maxPatients: 1, room: "OPD-106" },
+        { dayOfWeek: 2, startMinute: 960, endMinute: 1140, slotMinutes: 15, maxPatients: 1, room: "OPD-106" },
+        { dayOfWeek: 3, startMinute: 960, endMinute: 1140, slotMinutes: 15, maxPatients: 1, room: "OPD-106" },
+        { dayOfWeek: 4, startMinute: 960, endMinute: 1140, slotMinutes: 15, maxPatients: 1, room: "OPD-106" },
+        { dayOfWeek: 5, startMinute: 960, endMinute: 1140, slotMinutes: 15, maxPatients: 1, room: "OPD-106" },
+      ],
+      exceptions: [],
     },
   ]
 
@@ -1234,8 +1357,8 @@ async function main() {
   })
 
   if (appointmentCount === 0 && patients.length >= 6) {
-    const RAO = "dr.rao@meridian.health"
-    const MENON = "dr.menon@meridian.health"
+    const RAO = "dr.rao@digitalfueled.com"
+    const MENON = "dr.menon@digitalfueled.com"
     const today = todayISO(timezone)
     const year = new Date().getUTCFullYear()
     let appointmentValue = 1
@@ -1279,6 +1402,34 @@ async function main() {
       return null
     }
 
+    const claimedSlots = new Set<string>()
+    const daysBetweenISO = (from: string, to: string) =>
+      Math.round(
+        (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000
+      )
+
+    /** Guarantees the doctor has a clinic window today that covers `startMinute`. */
+    async function ensureClinicToday(doctorProfileId: string, startMinute: number) {
+      const onRoster = (await snapToRoster(doctorProfileId, today, startMinute)) === today
+      if (onRoster) return
+      const date = dateOnlyUtc(today)
+      const existing = await prisma.scheduleException.findFirst({
+        where: { doctorProfileId, date, type: "EXTRA" },
+      })
+      if (existing) return
+      await prisma.scheduleException.create({
+        data: {
+          doctorProfileId,
+          date,
+          type: "EXTRA",
+          isFullDay: false,
+          startMinute: 9 * 60,
+          endMinute: 13 * 60,
+          reason: "Additional OPD session",
+        },
+      })
+    }
+
     function nextTokenNo(doctorKey: string, dateISO: string) {
       const key = `${doctorKey}:${dateISO}`
       const current = tokenCounters.get(key) ?? 0
@@ -1309,12 +1460,30 @@ async function main() {
       if (!doctor || !patient) return
 
       const requestedISO = addDaysISO(today, input.dayOffset)
-      // Past-dated rows (a no-show from earlier in the week) are kept where they are;
-      // forward bookings are snapped onto the roster.
-      const dateISO =
-        input.dayOffset < 0
-          ? requestedISO
-          : (await snapToRoster(doctor.id, requestedISO, input.startMinute)) ?? requestedISO
+      // Past-dated rows (a no-show from earlier in the week) are kept where they are.
+      // Today's clinic stays on today — if the doctor's weekly template has no
+      // session today, an EXTRA clinic is opened so the live queue is real.
+      // Forward bookings are snapped onto the roster, skipping slots already taken.
+      let dateISO: string
+      if (input.dayOffset < 0) {
+        dateISO = requestedISO
+      } else if (input.dayOffset === 0) {
+        dateISO = requestedISO
+        await ensureClinicToday(doctor.id, input.startMinute)
+      } else {
+        dateISO = requestedISO
+        for (let attempt = 0; attempt < 15; attempt += 1) {
+          const snapped =
+            (await snapToRoster(doctor.id, addDaysISO(requestedISO, attempt), input.startMinute)) ??
+            requestedISO
+          if (!claimedSlots.has(`${doctor.id}:${snapped}:${input.startMinute}`)) {
+            dateISO = snapped
+            break
+          }
+          attempt = Math.max(attempt, daysBetweenISO(requestedISO, snapped))
+        }
+      }
+      claimedSlots.add(`${doctor.id}:${dateISO}:${input.startMinute}`)
       const duration = doctor.slotMinutes
       const start = zonedMinutesToUtc(dateISO, input.startMinute, timezone)
       const status = input.status ?? "BOOKED"
@@ -1741,7 +1910,7 @@ async function main() {
     const raoUserId =
       (
         await prisma.user.findUnique({
-          where: { email: "dr.rao@meridian.health" },
+          where: { email: "dr.rao@digitalfueled.com" },
           select: { id: true },
         })
       )?.id ?? null
@@ -1823,7 +1992,7 @@ async function main() {
           facilityId: facility.id,
           patientId: patient.id,
           doctorProfileId:
-            doctorProfileByEmail.get("dr.rao@meridian.health")?.id ?? null,
+            doctorProfileByEmail.get("dr.rao@digitalfueled.com")?.id ?? null,
           departmentId: bed.ward.departmentId,
           admissionId: admission.id,
           type: "IPD",
@@ -1907,7 +2076,7 @@ async function main() {
       reason: "Acute decompensated heart failure",
       daysAgo: 2,
       type: "EMERGENCY",
-      note: "72-year-old admitted via emergency with breathlessness and orthopnoea. Started on IV diuretics and oxygen. Monitor urine output hourly.",
+      note: "Admitted via emergency with breathlessness and orthopnoea. Started on IV diuretics and oxygen. Monitor urine output hourly.",
       diagnosis: {
         code: "I50.9",
         description: "Congestive heart failure, unspecified",
@@ -1994,7 +2163,7 @@ async function main() {
   const raoUserIdForDiagnostics =
     (
       await prisma.user.findUnique({
-        where: { email: "dr.rao@meridian.health" },
+        where: { email: "dr.rao@digitalfueled.com" },
         select: { id: true },
       })
     )?.id ?? null
@@ -3138,7 +3307,7 @@ async function main() {
     const raoId =
       (
         await prisma.user.findUnique({
-          where: { email: "dr.rao@meridian.health" },
+          where: { email: "dr.rao@digitalfueled.com" },
           select: { id: true },
         })
       )?.id ?? null
@@ -3206,7 +3375,7 @@ async function main() {
               strength: drug.strength,
               form: drug.form as never,
               dose: line.dose,
-              route: "ORAL" as const,
+              route: defaultRouteForForm(drug.form) as never,
               frequency: line.frequency,
               durationDays: line.days,
               quantity: line.qty,
@@ -4035,7 +4204,7 @@ async function main() {
           balanceAmount: total,
           issuedAt,
           dueDate: new Date(issuedAt.getTime() + 7 * 86_400_000),
-          createdById: staffByEmail.get("billing@meridian.health")?.id ?? null,
+          createdById: staffByEmail.get("billing@digitalfueled.com")?.id ?? null,
           items: {
             create: charges.map((charge) => ({
               sourceType: charge.sourceType,
@@ -4080,7 +4249,7 @@ async function main() {
             status: "COMPLETED",
             receivedAt: issuedAt,
             receivedById:
-              staffByEmail.get("billing@meridian.health")?.id ?? null,
+              staffByEmail.get("billing@digitalfueled.com")?.id ?? null,
             notes: `Against ${invoice.invoiceNo}`,
           },
           select: { id: true },
@@ -4161,7 +4330,7 @@ async function main() {
           status: "COMPLETED",
           isAdvance: true,
           unappliedAmount: 3000,
-          receivedById: staffByEmail.get("billing@meridian.health")?.id ?? null,
+          receivedById: staffByEmail.get("billing@digitalfueled.com")?.id ?? null,
           notes: "Advance against planned admission",
         },
       })
@@ -4284,9 +4453,9 @@ async function main() {
   }
   console.log(`  ✓ emergency bays: 6 · theatres: ${THEATRE_SEED.length}`)
 
-  const nurseUser = staffByEmail.get("nurse.k@meridian.health")
-  const rao = staffByEmail.get("dr.rao@meridian.health")
-  const menon = staffByEmail.get("dr.menon@meridian.health")
+  const nurseUser = staffByEmail.get("nurse.k@digitalfueled.com")
+  const rao = staffByEmail.get("dr.rao@digitalfueled.com")
+  const menon = staffByEmail.get("dr.menon@digitalfueled.com")
 
   // Emergency attendances — a live board and a disposed case.
   const erVisitCount = await prisma.emergencyVisit.count()
@@ -4420,6 +4589,7 @@ async function main() {
       id: true,
       patientId: true,
       bedId: true,
+      reason: true,
       ward: { select: { type: true, code: true } },
     },
   })
@@ -4590,8 +4760,8 @@ async function main() {
         minutes: 90,
         anaesthesia: "GENERAL" as const,
         asa: "ASA_2" as const,
-        admission: true,
-        note: "Symptomatic gallstones, two previous admissions.",
+        admission: null,
+        note: "Symptomatic gallstones, two previous admissions. Day-care list.",
       },
       {
         patientIndex: 1,
@@ -4605,23 +4775,24 @@ async function main() {
         minutes: 120,
         anaesthesia: "REGIONAL_BLOCK" as const,
         asa: "ASA_1" as const,
-        admission: true,
+        admission: null,
         note: "Fracture from the road traffic accident attended in the emergency department.",
       },
       {
         patientIndex: 2,
         procedureName: "Wound debridement and dressing",
         procedureCode: null,
-        site: "left leg",
+        site: "left lower leg",
         urgency: "EMERGENCY" as const,
         status: "IN_PROGRESS" as const,
         theatre: "OT-3",
         start: at(new Date().getHours(), 0),
         minutes: 45,
         anaesthesia: "LOCAL" as const,
-        asa: "ASA_1" as const,
-        admission: false,
-        note: "Necrotic tissue after a dog bite.",
+        asa: "ASA_3" as const,
+        // Only an admission whose reason fits the operation is linked.
+        admission: /cellulitis/i,
+        note: "Spreading cellulitis with a necrotic patch, not settling on IV antibiotics.",
       },
       {
         patientIndex: 3,
@@ -4635,16 +4806,25 @@ async function main() {
         minutes: 150,
         anaesthesia: "SPINAL" as const,
         asa: "ASA_2" as const,
-        admission: true,
+        admission: null,
         note: "Fibroid uterus with menorrhagia.",
       },
     ]
 
+    // A case is linked to an admission only when the admission's reason fits the
+    // operation; everyone else comes from patients who are not in a bed, so a
+    // heart-failure ICU patient is never booked for an elective gallbladder.
+    const admittedIds = new Set(liveAdmissions.map((row) => row.patientId))
+    const notAdmitted = patients.filter((row) => !admittedIds.has(row.id))
     for (const seed of CASE_SEED) {
-      const patient = patients[seed.patientIndex % patients.length]
+      const admission = seed.admission
+        ? (liveAdmissions.find((row) => seed.admission?.test(row.reason ?? "")) ?? null)
+        : null
+      const patient = admission
+        ? patients.find((row) => row.id === admission.patientId)
+        : notAdmitted[seed.patientIndex % Math.max(1, notAdmitted.length)]
       if (!patient) continue
       const sequence = await nextSequence("ot.case")
-      const admission = liveAdmissions.find((row) => row.patientId === patient.id) ?? null
       const theatreId = theatreIds.get(seed.theatre) ?? null
       const caseRow = await prisma.surgicalCase.create({
         data: {
@@ -4652,7 +4832,7 @@ async function main() {
           organizationId: organization.id,
           facilityId: facility.id,
           patientId: patient.id,
-          admissionId: seed.admission ? (admission?.id ?? null) : null,
+          admissionId: admission?.id ?? null,
           theatreId,
           procedureName: seed.procedureName,
           procedureCode: seed.procedureCode,
@@ -4866,9 +5046,9 @@ async function main() {
   // Stores, procurement, housekeeping, maintenance and the fleet. Each block is
   // guarded by a count so re-running the seed never duplicates the catalogue.
 
-  const storesUser = staffByEmail.get("stores@meridian.health")
-  const nurseUserPhase7 = staffByEmail.get("nurse.k@meridian.health")
-  const supportUser = staffByEmail.get("support@meridian.health")
+  const storesUser = staffByEmail.get("stores@digitalfueled.com")
+  const nurseUserPhase7 = staffByEmail.get("nurse.k@digitalfueled.com")
+  const supportUser = staffByEmail.get("support@digitalfueled.com")
 
   // Ambulance tariffs for the vehicle classes the fleet can be.
   for (const [code, name, price] of [
@@ -5571,7 +5751,7 @@ async function main() {
       data: {
         facilityId: facility.id,
         registrationNo: "DL 01 AB 2468",
-        callSign: "MERIDIAN-1",
+        callSign: "DF-AMB-1",
         type: "BLS",
         status: "AVAILABLE",
         model: "Force Traveller",
@@ -5588,7 +5768,7 @@ async function main() {
       data: {
         facilityId: facility.id,
         registrationNo: "DL 01 CD 9876",
-        callSign: "MERIDIAN-2",
+        callSign: "DF-AMB-2",
         type: "ALS",
         status: "ON_TRIP",
         model: "Mahindra Bolero",
@@ -5613,7 +5793,7 @@ async function main() {
         purpose: "INTERFACILITY_TRANSFER",
         status: "COMPLETED",
         priority: "HIGH",
-        pickupAddress: "Meridian Health, Sector 44, Gurugram",
+        pickupAddress: "DigitalFueled Hospital, Sector 44, Gurugram",
         dropAddress: "Medanta, Sector 38, Gurugram",
         contactName: "Sunita Devi",
         contactPhone: "9873301122",
@@ -5640,7 +5820,7 @@ async function main() {
         status: "DISPATCHED",
         priority: "URGENT",
         pickupAddress: "DLF Phase 3, Sector 24, Gurugram",
-        dropAddress: "Meridian Health emergency bay",
+        dropAddress: "DigitalFueled Hospital emergency bay",
         contactName: "Mohit Sharma",
         contactPhone: "9910055331",
         requestedById: nurseUserPhase7?.id ?? null,
@@ -5940,7 +6120,7 @@ async function main() {
     }
 
     const approver = await prisma.user.findUnique({
-      where: { email: "hr@meridian.health" },
+      where: { email: "hr@digitalfueled.com" },
       select: { id: true },
     })
     const leaveSeed = [
@@ -6120,7 +6300,7 @@ async function main() {
   // ─── Portal access & notifications (Phase 9) ───────────────────────────────
   // One patient gets a real login of their own, so the portal can be exercised
   // end to end without inventing data at request time.
-  const portalEmail = "patient@meridian.health"
+  const portalEmail = "patient@digitalfueled.com"
   const firstPatient = await prisma.patient.findFirst({
     where: { organizationId: organization.id },
     orderBy: { registeredAt: "asc" },
@@ -6173,7 +6353,7 @@ async function main() {
   })
 
   if (notificationCount === 0) {
-    const adminUser = staffByEmail.get("admin@meridian.health")
+    const adminUser = staffByEmail.get("admin@digitalfueled.com")
     const portalUser = await prisma.user.findUnique({
       where: { email: portalEmail },
       select: { id: true },
@@ -6282,7 +6462,7 @@ async function main() {
   })
 
   if (weighedCount === 0) {
-    const nurse = staffByEmail.get("nurse.k@meridian.health")
+    const nurse = staffByEmail.get("nurse.k@digitalfueled.com")
     const roster = await prisma.patient.findMany({
       where: { organizationId: organization.id },
       orderBy: { registeredAt: "asc" },
@@ -6356,6 +6536,694 @@ async function main() {
     console.log(`  • weigh-ins: ${weighedCount} readings already present — skipped`)
   }
 
+
+  // ─── Admission deposits as real money ─────────────────────────────────────
+  // The live admit flow records the deposit as an advance payment; seeded stays
+  // must match, or the IPD billing panel contradicts the stay summary.
+  {
+    const stays = await prisma.admission.findMany({
+      where: { organizationId: organization.id, depositAmount: { gt: 0 } },
+      select: { id: true, admissionNo: true, patientId: true, admittedAt: true, depositAmount: true },
+    })
+    let recorded = 0
+    for (const stay of stays) {
+      const note = `Admission deposit — ${stay.admissionNo}`
+      const exists = await prisma.payment.findFirst({
+        where: { patientId: stay.patientId, isAdvance: true, notes: note },
+        select: { id: true },
+      })
+      if (exists) continue
+      const sequence = await nextSequence("billing.payment")
+      await prisma.payment.create({
+        data: {
+          paymentNo: sequence.formatted,
+          organizationId: organization.id,
+          facilityId: facility.id,
+          patientId: stay.patientId,
+          amount: stay.depositAmount,
+          method: "CARD",
+          status: "COMPLETED",
+          isAdvance: true,
+          unappliedAmount: stay.depositAmount,
+          receivedAt: stay.admittedAt,
+          receivedById: staffByEmail.get("billing@digitalfueled.com")?.id ?? null,
+          notes: note,
+        },
+      })
+      recorded += 1
+    }
+    console.log(`  ✓ admission deposits: ${recorded} recorded as advances`)
+  }
+
+  // ─── Six months of settled OPD history ────────────────────────────────────
+  // Trend charts (revenue cycle, footfall, payer mix) need a past to draw. This
+  // block lays down completed clinic visits for the previous five months and the
+  // earlier part of this one, each with its charges, a fully paid invoice, the
+  // payment and its allocation — so every ledger invariant still holds.
+  const historyCutoff = new Date(Date.now() - 2 * 86_400_000)
+  const existingHistory = await prisma.appointment.count({
+    where: { organizationId: organization.id, notes: "seed:history" },
+  })
+  if (existingHistory === 0) {
+    let state = 20261120
+    const rand = () => {
+      state |= 0
+      state = (state + 0x6d2b79f5) | 0
+      let t = Math.imul(state ^ (state >>> 15), 1 | state)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+    const pick = <T,>(items: readonly T[]) => items[Math.floor(rand() * items.length)]
+    const newId = () => `h${Date.now().toString(36)}${Math.floor(rand() * 1e12).toString(36)}`.slice(0, 25)
+
+    const historyDoctors = await prisma.doctorProfile.findMany({
+      where: { isActive: true },
+      select: { id: true, departmentId: true, consultationFee: true, slotMinutes: true },
+    })
+    // A realistic patient population: the hand-written demo records plus a
+    // registered catchment spread over the period, so search, lists and trends
+    // look like a working hospital rather than a fixture.
+    const FIRST_F = ["Aanya", "Diya", "Kavya", "Meera", "Neha", "Pooja", "Riya", "Sanya", "Shreya", "Tanvi", "Anjali", "Bhavna", "Deepika", "Gauri", "Ishani", "Jyoti", "Lata", "Madhu", "Nandini", "Radhika", "Sunita", "Usha", "Vandana", "Farah", "Simran", "Harleen", "Lakshmi", "Revathi"]
+    const FIRST_M = ["Aarav", "Vihaan", "Arjun", "Rohan", "Kabir", "Ishaan", "Aditya", "Rahul", "Siddharth", "Vikram", "Manish", "Nitin", "Pranav", "Rajesh", "Sandeep", "Tarun", "Varun", "Yash", "Imran", "Gurpreet", "Harsh", "Kunal", "Mohit", "Naveen", "Om", "Suresh", "Venkat", "Joseph"]
+    const LAST = ["Sharma", "Verma", "Gupta", "Mehta", "Iyer", "Nair", "Reddy", "Rao", "Kapoor", "Malhotra", "Singh", "Chopra", "Bansal", "Agarwal", "Joshi", "Kulkarni", "Desai", "Patel", "Shah", "Banerjee", "Chatterjee", "Das", "Khan", "Qureshi", "Fernandes", "Pillai", "Menon", "Saxena", "Tiwari", "Mishra", "Bhatia", "Sethi", "Arora", "Gill"]
+    const CITIES = [
+      { city: "New Delhi", state: "Delhi", pin: "1100" },
+      { city: "Gurugram", state: "Haryana", pin: "1220" },
+      { city: "Noida", state: "Uttar Pradesh", pin: "2013" },
+      { city: "Faridabad", state: "Haryana", pin: "1210" },
+      { city: "Ghaziabad", state: "Uttar Pradesh", pin: "2010" },
+    ]
+    const BLOOD = ["A_POSITIVE", "B_POSITIVE", "O_POSITIVE", "AB_POSITIVE", "O_POSITIVE", "B_POSITIVE", "A_NEGATIVE", "O_NEGATIVE", "B_NEGATIVE", "UNKNOWN"] as const
+    const mrnSeq = await prisma.numberSequence.findUniqueOrThrow({ where: { key: "patient.mrn" } })
+    let mrnNo = mrnSeq.nextValue
+    const mrnPrefix = mrnSeq.prefix.replace(/\{YYYY\}/g, String(new Date().getFullYear()))
+    const nowMs = Date.now()
+    const spanStart = new Date(new Date().getFullYear(), new Date().getMonth() - 6, 1).getTime()
+    const generated: Prisma.PatientCreateManyInput[] = []
+    for (let index = 0; index < 156; index += 1) {
+      const female = rand() < 0.5
+      const firstName = pick(female ? FIRST_F : FIRST_M)
+      const lastName = pick(LAST)
+      const age = rand() < 0.12 ? 2 + Math.floor(rand() * 14) : 18 + Math.floor(rand() * 64)
+      const dob = new Date(nowMs - (age * 365.25 + rand() * 300) * 86_400_000)
+      // Registrations skew toward recent months as the catchment grows.
+      const registeredAt = new Date(spanStart + Math.pow(rand(), 0.8) * (historyCutoff.getTime() - spanStart))
+      const place = pick(CITIES)
+      generated.push({
+        id: newId(),
+        organizationId: organization.id,
+        facilityId: facility.id,
+        mrn: `${mrnPrefix}${String(mrnNo++).padStart(mrnSeq.padding, "0")}`,
+        firstName,
+        lastName,
+        dateOfBirth: dateOnlyUtc(dob.toISOString().slice(0, 10)),
+        gender: female ? "FEMALE" : "MALE",
+        bloodGroup: pick(BLOOD),
+        maritalStatus: age >= 26 ? (rand() < 0.8 ? "Married" : "Single") : "Single",
+        phone: `9${String(700000000 + Math.floor(rand() * 299999999))}`,
+        email: rand() < 0.45 ? `${firstName}.${lastName}.${mrnNo}@mail.example.in`.toLowerCase() : null,
+        city: place.city,
+        state: place.state,
+        postalCode: `${place.pin}${String(10 + Math.floor(rand() * 89))}`,
+        country: "IN",
+        emergencyContactName: `${pick(female ? FIRST_M : FIRST_F)} ${lastName}`,
+        emergencyContactRelation: age < 18 ? "Parent" : pick(["Spouse", "Sibling", "Child", "Parent"]),
+        emergencyContactPhone: `9${String(700000000 + Math.floor(rand() * 299999999))}`,
+        registeredAt,
+        registeredById: staffByEmail.get("reception@digitalfueled.com")?.id ?? null,
+        createdAt: registeredAt,
+      })
+    }
+    await prisma.patient.createMany({ data: generated })
+    await prisma.numberSequence.update({ where: { key: "patient.mrn" }, data: { nextValue: mrnNo } })
+
+    const historyPatients = await prisma.patient.findMany({
+      where: { organizationId: organization.id, deletedAt: null },
+      select: { id: true, facilityId: true, registeredAt: true },
+    })
+    const cashier = staffByEmail.get("billing@digitalfueled.com")?.id ?? null
+
+    const LAB_TESTS = [
+      { name: "Complete blood count", price: 450 },
+      { name: "Lipid profile", price: 900 },
+      { name: "HbA1c", price: 650 },
+      { name: "Liver function test", price: 1100 },
+      { name: "Kidney function test", price: 950 },
+      { name: "Thyroid profile (T3, T4, TSH)", price: 1200 },
+      { name: "Vitamin D (25-OH)", price: 1800 },
+    ]
+    const IMAGING = [
+      { name: "X-ray chest PA view", price: 650 },
+      { name: "Ultrasound abdomen", price: 1800 },
+      { name: "2D echocardiography", price: 2800 },
+      { name: "CT brain (plain)", price: 4200 },
+    ]
+    const PROCEDURES = [
+      { name: "Treadmill stress test", price: 3200 },
+      { name: "Holter monitoring (24 h)", price: 4500 },
+      { name: "Upper GI endoscopy", price: 6500 },
+      { name: "Coronary angiography (day care)", price: 18500 },
+      { name: "Minor procedure — wound debridement", price: 2500 },
+    ]
+    const REASONS = [
+      "Routine follow-up", "Chest discomfort", "Blood pressure review", "Fever and cough",
+      "Diabetes review", "Joint pain", "Breathlessness on exertion", "Lab report review",
+      "Palpitations", "Headache", "Annual health check", "Post-procedure review",
+    ]
+    const METHODS = ["UPI", "UPI", "UPI", "UPI", "CASH", "CASH", "CARD", "CARD", "CARD", "NETBANKING"] as const
+
+    const appointmentRows: Prisma.AppointmentCreateManyInput[] = []
+    const invoiceRows: Prisma.InvoiceCreateManyInput[] = []
+    const itemRows: Prisma.InvoiceItemCreateManyInput[] = []
+    const chargeRows: Prisma.ServiceChargeCreateManyInput[] = []
+    const paymentRows: Prisma.PaymentCreateManyInput[] = []
+    const allocationRows: Prisma.PaymentAllocationCreateManyInput[] = []
+
+    const aptSeq = await prisma.numberSequence.findUniqueOrThrow({ where: { key: "appointment" } })
+    const invSeq = await prisma.numberSequence.findUniqueOrThrow({ where: { key: "billing.invoice" } })
+    const paySeq = await prisma.numberSequence.findUniqueOrThrow({ where: { key: "billing.payment" } })
+    let aptNo = aptSeq.nextValue
+    let invNo = invSeq.nextValue
+    let payNo = paySeq.nextValue
+    const yearNow = new Date().getFullYear()
+    const yy = String(yearNow).slice(-2)
+
+    const now = new Date()
+    const first = new Date(now.getFullYear(), now.getMonth() - 5, 1)
+    let visits = 0
+    for (let day = new Date(first); day < historyCutoff; day = new Date(day.getTime() + 86_400_000)) {
+      if (day.getDay() === 0) continue // OPD closed on Sundays
+      const monthIndex = (day.getFullYear() - first.getFullYear()) * 12 + day.getMonth() - first.getMonth()
+      const growth = 0.75 + monthIndex * 0.07
+      const dateISO = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
+
+      for (const doctor of historyDoctors) {
+        const count = Math.max(1, Math.round((2 + rand() * 3) * growth))
+        for (let index = 0; index < count; index += 1) {
+          const eligible = historyPatients.filter((patient) => patient.registeredAt <= day)
+          const patient = eligible.length > 0 ? pick(eligible) : null
+          if (!patient) continue
+          const startMinute = 9 * 60 + index * (doctor.slotMinutes || 15)
+          const start = zonedMinutesToUtc(dateISO, startMinute, timezone)
+          const end = new Date(start.getTime() + (doctor.slotMinutes || 15) * 60_000)
+          const fee = Number(doctor.consultationFee ?? 800)
+          const appointmentId = newId()
+          appointmentRows.push({
+            id: appointmentId,
+            appointmentNo: `APT-${yearNow}-${String(aptNo++).padStart(6, "0")}`,
+            organizationId: organization.id,
+            facilityId: patient.facilityId ?? facility.id,
+            patientId: patient.id,
+            doctorProfileId: doctor.id,
+            departmentId: doctor.departmentId,
+            scheduledDate: dateOnlyUtc(dateISO),
+            scheduledStart: start,
+            scheduledEnd: end,
+            type: rand() < 0.45 ? "FOLLOW_UP" : "NEW",
+            status: "COMPLETED",
+            source: pick(["WALK_IN", "PHONE", "ONLINE", "REFERRAL"] as const),
+            reason: pick(REASONS),
+            notes: "seed:history",
+            fee,
+            checkedInAt: new Date(start.getTime() - 10 * 60_000),
+            startedAt: start,
+            completedAt: end,
+            createdAt: new Date(start.getTime() - 86_400_000),
+          })
+
+          // Lines for this visit.
+          const lines: { type: "CONSULTATION" | "LAB" | "RADIOLOGY" | "PROCEDURE"; name: string; price: number }[] = [
+            { type: "CONSULTATION", name: "Consultation fee", price: fee },
+          ]
+          if (rand() < 0.4) {
+            const tests = 1 + Math.floor(rand() * 3)
+            for (let t = 0; t < tests; t += 1) {
+              const test = pick(LAB_TESTS)
+              if (!lines.some((line) => line.name === test.name)) lines.push({ type: "LAB", ...test })
+            }
+          }
+          if (rand() < 0.14) lines.push({ type: "RADIOLOGY", ...pick(IMAGING) })
+          if (rand() < 0.07) lines.push({ type: "PROCEDURE", ...pick(PROCEDURES) })
+
+          const issuedAt = new Date(end.getTime() + 5 * 60_000)
+          const total = lines.reduce((sum, line) => sum + line.price, 0)
+          const invoiceId = newId()
+          const invoiceNo = `INV-${yearNow}-${String(invNo++).padStart(6, "0")}`
+          invoiceRows.push({
+            id: invoiceId,
+            invoiceNo,
+            organizationId: organization.id,
+            facilityId: patient.facilityId ?? facility.id,
+            patientId: patient.id,
+            type: lines.length > 1 ? "MIXED" : "OPD",
+            status: "PAID",
+            subtotal: total,
+            totalAmount: total,
+            paidAmount: total,
+            balanceAmount: 0,
+            issuedAt,
+            dueDate: issuedAt,
+            closedAt: issuedAt,
+            createdById: cashier,
+            createdAt: issuedAt,
+          })
+          for (const line of lines) {
+            const itemId = newId()
+            itemRows.push({
+              id: itemId,
+              invoiceId,
+              sourceType: line.type,
+              sourceId: line.type === "CONSULTATION" ? appointmentId : null,
+              description: line.name,
+              quantity: 1,
+              unitPrice: line.price,
+              lineTotal: line.price,
+              serviceDate: start,
+              createdAt: issuedAt,
+            })
+            chargeRows.push({
+              id: newId(),
+              organizationId: organization.id,
+              facilityId: patient.facilityId ?? facility.id,
+              patientId: patient.id,
+              sourceType: line.type,
+              sourceId: line.type === "CONSULTATION" ? appointmentId : null,
+              description: line.name,
+              quantity: 1,
+              unitPrice: line.price,
+              netAmount: line.price,
+              status: "INVOICED",
+              serviceDate: start,
+              invoiceItemId: itemId,
+              createdById: cashier,
+              createdAt: start,
+            })
+          }
+          const paymentId = newId()
+          paymentRows.push({
+            id: paymentId,
+            paymentNo: `PAY-${yy}-${String(payNo++).padStart(6, "0")}`,
+            organizationId: organization.id,
+            facilityId: patient.facilityId ?? facility.id,
+            patientId: patient.id,
+            invoiceId,
+            amount: total,
+            method: pick(METHODS),
+            status: "COMPLETED",
+            receivedAt: issuedAt,
+            receivedById: cashier,
+            notes: `Against ${invoiceNo}`,
+            createdAt: issuedAt,
+          })
+          allocationRows.push({ paymentId, invoiceId, amount: total })
+          visits += 1
+        }
+      }
+    }
+
+    const chunked = async <T,>(rows: T[], write: (batch: T[]) => Promise<unknown>) => {
+      for (let i = 0; i < rows.length; i += 400) await write(rows.slice(i, i + 400))
+    }
+    await chunked(appointmentRows, (data) => prisma.appointment.createMany({ data }))
+    await chunked(invoiceRows, (data) => prisma.invoice.createMany({ data }))
+    await chunked(itemRows, (data) => prisma.invoiceItem.createMany({ data }))
+    await chunked(chargeRows, (data) => prisma.serviceCharge.createMany({ data }))
+    await chunked(paymentRows, (data) => prisma.payment.createMany({ data }))
+    await chunked(allocationRows, (data) => prisma.paymentAllocation.createMany({ data }))
+
+    await prisma.numberSequence.update({ where: { key: "appointment" }, data: { nextValue: aptNo, year: yearNow } })
+    await prisma.numberSequence.update({ where: { key: "billing.invoice" }, data: { nextValue: invNo, year: yearNow } })
+    await prisma.numberSequence.update({ where: { key: "billing.payment" }, data: { nextValue: payNo, year: yearNow } })
+
+    const revenue = invoiceRows.reduce((sum, row) => sum + Number(row.totalAmount), 0)
+    console.log(`  ✓ catchment: ${generated.length} additional registered patients`)
+    console.log(
+      `  ✓ history: ${visits} settled OPD visits over six months (₹${Math.round(revenue).toLocaleString("en-IN")} collected)`
+    )
+  } else {
+    console.log(`  • history: ${existingHistory} visits already present — skipped`)
+  }
+
+  // ─── A completed inpatient episode ────────────────────────────────────────
+  // One stay that has run its whole course — admitted, treated, discharged
+  // with a summary and follow-up date, final bill settled against the deposit —
+  // so the discharge summary, IPD history and closed IPD invoices are demoable.
+  {
+    const already = await prisma.admission.count({
+      where: { organizationId: organization.id, status: "DISCHARGED" },
+    })
+    const bed = await prisma.bed.findFirst({
+      where: { code: "GW-F-04", ward: { facilityId: facility.id } },
+      include: { ward: true },
+    })
+    const patient = await prisma.patient.findFirst({
+      where: {
+        organizationId: organization.id,
+        gender: "FEMALE",
+        status: "ACTIVE",
+        admissions: { none: {} },
+        dateOfBirth: { lte: new Date(Date.now() - 40 * 365 * 86_400_000) },
+      },
+      orderBy: { mrn: "asc" },
+    })
+    const raoId = staffByEmail.get("dr.rao@digitalfueled.com")?.id ?? null
+    const nurseId = staffByEmail.get("nurse.k@digitalfueled.com")?.id ?? null
+    const labId = staffByEmail.get("lab@digitalfueled.com")?.id ?? null
+    const cashierId = staffByEmail.get("billing@digitalfueled.com")?.id ?? null
+    const raoProfile = raoId
+      ? await prisma.doctorProfile.findFirst({ where: { userId: raoId }, select: { id: true } })
+      : null
+
+    if (already === 0 && bed && patient) {
+      // Wall-clock times in the hospital's zone (IST, UTC+05:30), whatever the server's TZ.
+      const at = (daysAgo: number, hour: number, minute = 0) => {
+        const ist = new Date(Date.now() + 330 * 60_000 - daysAgo * 86_400_000)
+        return new Date(
+          Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), hour, minute) - 330 * 60_000
+        )
+      }
+      const admittedAt = at(8, 10, 40)
+      const dischargedAt = at(3, 12, 15)
+      const followUp = new Date(Date.now() + 4 * 86_400_000)
+      const followUpDate = new Date(
+        Date.UTC(followUp.getFullYear(), followUp.getMonth(), followUp.getDate())
+      )
+
+      const admission = await prisma.admission.create({
+        data: {
+          admissionNo: (await nextSequence("ipd.admission")).formatted,
+          organizationId: organization.id,
+          facilityId: facility.id,
+          patientId: patient.id,
+          departmentId: bed.ward.departmentId,
+          wardId: bed.wardId,
+          bedId: null,
+          admittingDoctorId: raoId,
+          type: "EMERGENCY",
+          status: "DISCHARGED",
+          admittedAt,
+          expectedStayDays: 5,
+          reason: "Community-acquired pneumonia with hypoxia",
+          depositAmount: 20000,
+          dischargedAt,
+          dischargedById: raoId,
+          dischargeType: "ROUTINE",
+          followUpDate,
+          dischargeSummary: [
+            "Admitted through emergency with 4 days of fever, productive cough and breathlessness; SpO₂ 90% on room air. Chest X-ray showed right lower lobe consolidation; TLC 16,800/µL and CRP 96 mg/L.",
+            "Treated with IV ceftriaxone and oral azithromycin, oxygen by nasal prongs for 48 hours, nebulisation and chest physiotherapy. Blood sugars were controlled on a basal-bolus insulin regimen and switched back to metformin before discharge.",
+            "Afebrile from day 3, weaned off oxygen on day 3, ambulant and tolerating oral diet. Repeat TLC 8,900/µL and CRP 12 mg/L at discharge. Discharged in stable condition on oral antibiotics.",
+          ].join("\n\n"),
+        },
+      })
+
+      const assignment = await prisma.bedAssignment.create({
+        data: {
+          bedId: bed.id,
+          admissionId: admission.id,
+          patientId: patient.id,
+          startedAt: admittedAt,
+          endedAt: dischargedAt,
+          reason: "Admission",
+        },
+      })
+
+      const encounter = await prisma.encounter.create({
+        data: {
+          encounterNo: (await nextSequence("emr.encounter")).formatted,
+          organizationId: organization.id,
+          facilityId: facility.id,
+          patientId: patient.id,
+          doctorProfileId: raoProfile?.id ?? null,
+          departmentId: bed.ward.departmentId,
+          admissionId: admission.id,
+          type: "IPD",
+          status: "CLOSED",
+          chiefComplaint: "Fever, cough and breathlessness for 4 days",
+          startedAt: admittedAt,
+          closedAt: dischargedAt,
+        },
+      })
+
+      const clinical = { encounterId: encounter.id, admissionId: admission.id, patientId: patient.id }
+      await prisma.diagnosis.createMany({
+        data: [
+          { ...clinical, code: "J18.1", description: "Lobar pneumonia, right lower lobe", type: "PRIMARY", certainty: "CONFIRMED", diagnosedAt: admittedAt },
+          { ...clinical, code: "E11.9", description: "Type 2 diabetes mellitus without complications", type: "SECONDARY", certainty: "CONFIRMED", diagnosedAt: admittedAt },
+          { ...clinical, code: "I10", description: "Essential (primary) hypertension", type: "SECONDARY", certainty: "CONFIRMED", diagnosedAt: admittedAt },
+        ],
+      })
+
+      const notes: { type: "ADMISSION" | "PROGRESS" | "DISCHARGE"; title: string; body: string; when: Date; author: string | null }[] = [
+        { type: "ADMISSION", title: "Admission note", when: admittedAt, author: raoId, body: "Known diabetic and hypertensive. Fever with productive cough for 4 days, breathless on exertion since yesterday. Bronchial breathing right infrascapular area. Admitted for IV antibiotics and oxygen." },
+        { type: "PROGRESS", title: "Day 2", when: at(7, 9, 30), author: raoId, body: "Febrile overnight (38.6 °C). Needs 2 L/min oxygen to keep SpO₂ above 94%. Continue ceftriaxone and azithromycin; sliding-scale insulin." },
+        { type: "PROGRESS", title: "Day 3", when: at(6, 9, 45), author: raoId, body: "Afebrile for 18 hours. Weaned to room air, SpO₂ 95%. Cough less, chest clearer. Start ambulation and chest physiotherapy." },
+        { type: "PROGRESS", title: "Day 5", when: at(4, 10, 0), author: raoId, body: "Clinically improved, eating well. Repeat counts normalising. Switch to oral antibiotics; plan discharge tomorrow." },
+        { type: "DISCHARGE", title: "Discharge summary", when: dischargedAt, author: raoId, body: "Discharged in stable condition on oral antibiotics. Review in OPD with chest X-ray." },
+      ]
+      for (const note of notes) {
+        await prisma.clinicalNote.create({
+          data: { ...clinical, type: note.type, status: "SIGNED", title: note.title, body: note.body, authorId: note.author, signedAt: note.when, createdAt: note.when },
+        })
+      }
+
+      const vitals = [
+        { when: at(8, 10, 50), temperatureC: 38.9, pulse: 112, respRate: 26, systolic: 138, diastolic: 86, spo2: 90 },
+        { when: at(7, 8, 0), temperatureC: 38.6, pulse: 104, respRate: 24, systolic: 132, diastolic: 82, spo2: 94 },
+        { when: at(6, 8, 0), temperatureC: 37.4, pulse: 92, respRate: 20, systolic: 128, diastolic: 80, spo2: 95 },
+        { when: at(4, 8, 0), temperatureC: 36.9, pulse: 84, respRate: 18, systolic: 126, diastolic: 78, spo2: 97 },
+        { when: at(3, 8, 0), temperatureC: 36.8, pulse: 80, respRate: 16, systolic: 124, diastolic: 78, spo2: 98 },
+      ]
+      await prisma.vitalSigns.createMany({
+        data: vitals.map(({ when, ...reading }) => ({ ...clinical, ...reading, recordedAt: when, recordedById: nurseId })),
+      })
+
+      // Admission and pre-discharge labs.
+      const tests = await prisma.labTest.findMany({
+        where: { organizationId: organization.id, code: { in: ["TLC", "CRP", "HB", "CREAT"] } },
+      })
+      const testByCode = new Map(tests.map((test) => [test.code, test]))
+      const panels: { when: Date; results: Record<string, number> }[] = [
+        { when: at(8, 11, 30), results: { TLC: 16800, CRP: 96, HB: 12.4, CREAT: 1.1 } },
+        { when: at(4, 7, 30), results: { TLC: 8900, CRP: 12 } },
+      ]
+      const labCharges: { description: string; price: number; when: Date }[] = []
+      for (const panel of panels) {
+        const order = await prisma.clinicalOrder.create({
+          data: {
+            orderNo: (await nextSequence("clinical.order")).formatted,
+            organizationId: organization.id,
+            facilityId: facility.id,
+            ...clinical,
+            type: "LAB",
+            priority: "URGENT",
+            status: "COMPLETED",
+            summary: Object.keys(panel.results).map((code) => testByCode.get(code)?.name ?? code).join(", "),
+            orderedById: raoId,
+            orderedAt: panel.when,
+            startedAt: panel.when,
+            completedAt: new Date(panel.when.getTime() + 3 * 3_600_000),
+          },
+        })
+        for (const [code, value] of Object.entries(panel.results)) {
+          const test = testByCode.get(code)
+          if (!test) continue
+          const low = test.refLow === null ? null : Number(test.refLow)
+          const high = test.refHigh === null ? null : Number(test.refHigh)
+          const flag = high !== null && value > high ? "HIGH" : low !== null && value < low ? "LOW" : "NORMAL"
+          const resultedAt = new Date(panel.when.getTime() + 2 * 3_600_000)
+          await prisma.labOrderItem.create({
+            data: {
+              orderId: order.id,
+              labTestId: test.id,
+              testCode: test.code,
+              testName: test.name,
+              category: test.category,
+              specimen: test.specimen,
+              resultKind: test.resultKind,
+              unit: test.unit,
+              refLow: test.refLow,
+              refHigh: test.refHigh,
+              status: "VERIFIED",
+              value,
+              flag,
+              resultedAt,
+              resultedById: labId,
+              verifiedAt: new Date(resultedAt.getTime() + 30 * 60_000),
+              verifiedById: labId,
+            },
+          })
+          labCharges.push({ description: `Laboratory — ${test.name}`, price: Number(test.price), when: panel.when })
+        }
+      }
+
+      // Discharge medication.
+      const drugs = await prisma.drug.findMany({
+        where: { organizationId: organization.id, name: { in: ["Amoxicillin", "Paracetamol", "Metformin", "Amlodipine", "Pantoprazole"] } },
+      })
+      const drugByName = new Map(drugs.map((drug) => [drug.name, drug]))
+      const rxLines = [
+        { name: "Amoxicillin", dose: "1 capsule", frequency: "TDS", days: 5, qty: 15, instructions: "After food; complete the full course" },
+        { name: "Paracetamol", dose: "1 tablet", frequency: "SOS", days: 3, qty: 6, instructions: "For fever above 38 °C; at most 4 a day" },
+        { name: "Metformin", dose: "1 tablet", frequency: "BD", days: 30, qty: 60, instructions: "With breakfast and dinner" },
+        { name: "Amlodipine", dose: "1 tablet", frequency: "OD", days: 30, qty: 30, instructions: null },
+        { name: "Pantoprazole", dose: "1 tablet", frequency: "OD", days: 5, qty: 5, instructions: "Before breakfast" },
+      ].filter((line) => drugByName.has(line.name))
+      if (rxLines.length) {
+        await prisma.prescription.create({
+          data: {
+            prescriptionNo: (await nextSequence("pharmacy.rx")).formatted,
+            organizationId: organization.id,
+            facilityId: facility.id,
+            ...clinical,
+            doctorProfileId: raoProfile?.id ?? null,
+            prescribedById: raoId,
+            createdById: raoId,
+            status: "PRESCRIBED",
+            prescribedAt: new Date(dischargedAt.getTime() - 60 * 60_000),
+            notes: "Steam inhalation twice daily. Breathing exercises with the incentive spirometer. Diabetic diet; check fasting sugar after one week.",
+            items: {
+              create: rxLines.map((line) => {
+                const drug = drugByName.get(line.name)!
+                return {
+                  drugId: drug.id,
+                  drugName: drug.name,
+                  strength: drug.strength,
+                  form: drug.form,
+                  dose: line.dose,
+                  route: defaultRouteForForm(drug.form) as never,
+                  frequency: line.frequency,
+                  durationDays: line.days,
+                  quantity: line.qty,
+                  instructions: line.instructions,
+                  isControlled: drug.isControlled,
+                }
+              }),
+            },
+          },
+        })
+      }
+
+      // Final bill: every charge, settled by the deposit plus a balance payment.
+      type Line = { sourceType: "BED" | "CONSULTATION" | "LAB" | "RADIOLOGY" | "PHARMACY" | "PROCEDURE"; sourceId: string | null; description: string; quantity: number; unitPrice: number; when: Date }
+      const lines: Line[] = []
+      const rate = Number(bed.dailyRate)
+      for (const night = new Date(admittedAt); ; night.setDate(night.getDate() + 1)) {
+        const day = new Date(night)
+        day.setHours(0, 0, 0, 0)
+        const last = new Date(dischargedAt)
+        last.setHours(0, 0, 0, 0)
+        if (day.getTime() > last.getTime()) break
+        const dayISO = day.toISOString().slice(0, 10)
+        lines.push({ sourceType: "BED", sourceId: `bed:${assignment.id}:${dayISO}`, description: `Bed charge — ${bed.ward.name} / ${bed.code} (${dayISO})`, quantity: 1, unitPrice: rate, when: day })
+      }
+      for (let day = 8; day >= 4; day -= 1) {
+        lines.push({ sourceType: "CONSULTATION", sourceId: null, description: "Inpatient consultant visit — Dr. Ananya Rao", quantity: 1, unitPrice: 1000, when: at(day, 10) })
+      }
+      for (const lab of labCharges) {
+        lines.push({ sourceType: "LAB", sourceId: null, description: lab.description, quantity: 1, unitPrice: lab.price, when: lab.when })
+      }
+      lines.push(
+        { sourceType: "RADIOLOGY", sourceId: null, description: "X-ray chest PA view", quantity: 1, unitPrice: 450, when: at(8, 12) },
+        { sourceType: "PHARMACY", sourceId: null, description: "Ceftriaxone 1 g injection", quantity: 10, unitPrice: 62, when: at(6, 9) },
+        { sourceType: "PHARMACY", sourceId: null, description: "Azithromycin 500 mg tablet", quantity: 5, unitPrice: 24, when: at(6, 9) },
+        { sourceType: "PHARMACY", sourceId: null, description: "Normal saline 500 ml", quantity: 6, unitPrice: 38, when: at(7, 9) },
+        { sourceType: "PROCEDURE", sourceId: null, description: "Oxygen therapy (per day)", quantity: 2, unitPrice: 600, when: at(7, 9) },
+        { sourceType: "PROCEDURE", sourceId: null, description: "Nebulisation", quantity: 6, unitPrice: 150, when: at(6, 9) },
+      )
+
+      const total = lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0)
+      const deposit = 20000
+      const invoiceNo = (await nextSequence("billing.invoice")).formatted
+      const invoice = await prisma.invoice.create({
+        data: {
+          invoiceNo,
+          organizationId: organization.id,
+          facilityId: facility.id,
+          patientId: patient.id,
+          encounterId: encounter.id,
+          admissionId: admission.id,
+          type: "IPD",
+          status: "PAID",
+          subtotal: total,
+          totalAmount: total,
+          paidAmount: total,
+          balanceAmount: 0,
+          issuedAt: new Date(dischargedAt.getTime() - 45 * 60_000),
+          dueDate: dischargedAt,
+          closedAt: dischargedAt,
+          createdById: cashierId,
+          createdAt: new Date(dischargedAt.getTime() - 50 * 60_000),
+        },
+      })
+      for (const line of lines) {
+        const net = line.quantity * line.unitPrice
+        const item = await prisma.invoiceItem.create({
+          data: { invoiceId: invoice.id, sourceType: line.sourceType, sourceId: line.sourceId, description: line.description, quantity: line.quantity, unitPrice: line.unitPrice, lineTotal: net, serviceDate: line.when },
+        })
+        await prisma.serviceCharge.create({
+          data: {
+            organizationId: organization.id,
+            facilityId: facility.id,
+            ...clinical,
+            sourceType: line.sourceType,
+            sourceId: line.sourceId,
+            description: line.description,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            netAmount: net,
+            status: "INVOICED",
+            serviceDate: line.when,
+            invoiceItemId: item.id,
+            createdById: cashierId,
+            createdAt: line.when,
+          },
+        })
+      }
+
+      const advance = await prisma.payment.create({
+        data: {
+          paymentNo: (await nextSequence("billing.payment")).formatted,
+          organizationId: organization.id,
+          facilityId: facility.id,
+          patientId: patient.id,
+          amount: deposit,
+          method: "UPI",
+          reference: "UTR604418372915",
+          status: "COMPLETED",
+          isAdvance: true,
+          unappliedAmount: 0,
+          receivedAt: admittedAt,
+          receivedById: cashierId,
+          notes: `Admission deposit — ${admission.admissionNo}`,
+        },
+      })
+      const settlement = await prisma.payment.create({
+        data: {
+          paymentNo: (await nextSequence("billing.payment")).formatted,
+          organizationId: organization.id,
+          facilityId: facility.id,
+          patientId: patient.id,
+          invoiceId: invoice.id,
+          amount: total - deposit,
+          method: "CARD",
+          reference: "AUTH 482913",
+          status: "COMPLETED",
+          receivedAt: new Date(dischargedAt.getTime() - 30 * 60_000),
+          receivedById: cashierId,
+          notes: `Final settlement — ${invoiceNo}`,
+        },
+      })
+      await prisma.paymentAllocation.createMany({
+        data: [
+          { paymentId: advance.id, invoiceId: invoice.id, amount: deposit, createdAt: new Date(dischargedAt.getTime() - 40 * 60_000) },
+          { paymentId: settlement.id, invoiceId: invoice.id, amount: total - deposit, createdAt: new Date(dischargedAt.getTime() - 30 * 60_000) },
+        ],
+      })
+
+      console.log(`  ✓ discharged stay: ${admission.admissionNo} with summary and settled bill ${invoiceNo} (₹${total.toLocaleString("en-IN")})`)
+    }
+  }
 
   console.log("\n✅ Seed complete.")
   console.log(

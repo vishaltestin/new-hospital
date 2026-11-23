@@ -40,7 +40,9 @@ import {
   reportMaintenanceIssue,
   upsertAsset,
 } from "@/lib/actions/maintenance"
-import { ASSET_CATEGORIES, MAINTENANCE_KINDS } from "@/lib/validation/operations"
+import { ASSET_CATEGORIES, MAINTENANCE_KINDS, assetSchema, maintenanceRequestSchema, maintenanceActionSchema } from "@/lib/validation/operations"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
 
 type Option = { id: string; label: string }
 
@@ -68,7 +70,7 @@ export function AssetDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(assetSchema, { defaultValues: {
     code: asset?.code ?? "",
     name: asset?.name ?? "",
     category: asset?.category ?? "BIOMEDICAL",
@@ -83,7 +85,8 @@ export function AssetDialog({
     serviceIntervalMonths: String(asset?.serviceIntervalMonths ?? ""),
     cost: String(asset?.cost ?? 0),
     status: asset?.status ?? "IN_SERVICE",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   const set = (key: keyof typeof form, value: string) =>
     setForm((current) => ({ ...current, [key]: value }))
@@ -110,10 +113,12 @@ export function AssetDialog({
           <div className="space-y-1.5">
             <Label className="text-xs">Code</Label>
             <Input value={form.code} onChange={(event) => set("code", event.target.value)} />
+            <FieldError control={fm.control} name="code" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Name</Label>
             <Input value={form.name} onChange={(event) => set("name", event.target.value)} />
+            <FieldError control={fm.control} name="name" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Category</Label>
@@ -129,6 +134,7 @@ export function AssetDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="category" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Ward / department</Label>
@@ -145,10 +151,12 @@ export function AssetDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="wardId" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Location</Label>
             <Input value={form.location} onChange={(event) => set("location", event.target.value)} />
+            <FieldError control={fm.control} name="location" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Manufacturer</Label>
@@ -156,10 +164,12 @@ export function AssetDialog({
               value={form.manufacturer}
               onChange={(event) => set("manufacturer", event.target.value)}
             />
+            <FieldError control={fm.control} name="manufacturer" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Model</Label>
             <Input value={form.model} onChange={(event) => set("model", event.target.value)} />
+            <FieldError control={fm.control} name="model" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Serial no.</Label>
@@ -167,6 +177,7 @@ export function AssetDialog({
               value={form.serialNo}
               onChange={(event) => set("serialNo", event.target.value)}
             />
+            <FieldError control={fm.control} name="serialNo" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Purchased</Label>
@@ -200,6 +211,7 @@ export function AssetDialog({
               value={form.serviceIntervalMonths}
               onChange={(event) => set("serviceIntervalMonths", event.target.value)}
             />
+            <FieldError control={fm.control} name="serviceIntervalMonths" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Cost</Label>
@@ -209,6 +221,7 @@ export function AssetDialog({
               value={form.cost}
               onChange={(event) => set("cost", event.target.value)}
             />
+            <FieldError control={fm.control} name="cost" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Status</Label>
@@ -223,6 +236,7 @@ export function AssetDialog({
                 <SelectItem value="RETIRED">Retired</SelectItem>
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="status" />
           </div>
         </div>
 
@@ -232,7 +246,7 @@ export function AssetDialog({
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertAsset({
                   id: asset?.id ?? null,
@@ -254,13 +268,13 @@ export function AssetDialog({
                   status: form.status,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Wrench />}
@@ -286,14 +300,26 @@ export function ReportIssueDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [assetId, setAssetId] = useState("none")
-  const [wardId, setWardId] = useState("none")
-  const [kind, setKind] = useState("CORRECTIVE")
-  const [priority, setPriority] = useState("NORMAL")
-  const [title, setTitle] = useState("")
-  const [description, setDescription] = useState("")
-  const [location, setLocation] = useState("")
-  const [assignedToId, setAssignedToId] = useState("none")
+  const fm = useZodForm(maintenanceRequestSchema, {
+    defaultValues: {
+      assetId: "none",
+      wardId: "none",
+      kind: "CORRECTIVE",
+      priority: "NORMAL",
+      title: "",
+      description: "",
+      location: "",
+      assignedToId: "none",
+    },
+  })
+  const [assetId, setAssetId] = useField(fm, "assetId")
+  const [wardId, setWardId] = useField(fm, "wardId")
+  const [kind, setKind] = useField(fm, "kind")
+  const [priority, setPriority] = useField(fm, "priority")
+  const [title, setTitle] = useField(fm, "title")
+  const [description, setDescription] = useField(fm, "description")
+  const [location, setLocation] = useField(fm, "location")
+  const [assignedToId, setAssignedToId] = useField(fm, "assignedToId")
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -321,6 +347,7 @@ export function ReportIssueDialog({
               onChange={(event) => setTitle(event.target.value)}
               placeholder="Ventilator alarming on power-up"
             />
+            <FieldError control={fm.control} name="title" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Description</Label>
@@ -329,6 +356,7 @@ export function ReportIssueDialog({
               value={description}
               onChange={(event) => setDescription(event.target.value)}
             />
+            <FieldError control={fm.control} name="description" />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -346,6 +374,7 @@ export function ReportIssueDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="assetId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Ward</Label>
@@ -362,6 +391,7 @@ export function ReportIssueDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="wardId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Kind</Label>
@@ -377,6 +407,7 @@ export function ReportIssueDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="kind" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Priority</Label>
@@ -391,6 +422,7 @@ export function ReportIssueDialog({
                   <SelectItem value="URGENT">Urgent</SelectItem>
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="priority" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Location detail</Label>
@@ -399,6 +431,7 @@ export function ReportIssueDialog({
                 onChange={(event) => setLocation(event.target.value)}
                 placeholder="ICU bed 3, second floor"
               />
+              <FieldError control={fm.control} name="location" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Assign to</Label>
@@ -415,6 +448,7 @@ export function ReportIssueDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="assignedToId" />
             </div>
           </div>
         </div>
@@ -425,7 +459,7 @@ export function ReportIssueDialog({
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await reportMaintenanceIssue({
                   assetId: assetId === "none" ? null : assetId,
@@ -438,7 +472,7 @@ export function ReportIssueDialog({
                   assignedToId: assignedToId === "none" ? null : assignedToId,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Reported")
@@ -446,7 +480,7 @@ export function ReportIssueDialog({
                 setTitle("")
                 setDescription("")
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Wrench />}
@@ -468,8 +502,14 @@ export function MaintenanceActions({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [resolveOpen, setResolveOpen] = useState(false)
-  const [resolution, setResolution] = useState("")
-  const [cost, setCost] = useState("0")
+  const fm = useZodForm(maintenanceActionSchema, {
+    defaultValues: {
+      resolution: "",
+      cost: "0",
+    },
+  })
+  const [resolution, setResolution] = useField(fm, "resolution")
+  const [cost, setCost] = useField(fm, "cost")
 
   const run = (action: "TRIAGE" | "START" | "HOLD" | "CLOSE" | "CANCEL") =>
     startTransition(async () => {
@@ -520,6 +560,7 @@ export function MaintenanceActions({
                   onChange={(event) => setResolution(event.target.value)}
                   placeholder="What was done"
                 />
+                <FieldError control={fm.control} name="resolution" />
                 <div className="space-y-1.5">
                   <Label className="text-xs">Parts and labour cost</Label>
                   <Input
@@ -528,6 +569,7 @@ export function MaintenanceActions({
                     value={cost}
                     onChange={(event) => setCost(event.target.value)}
                   />
+                  <FieldError control={fm.control} name="cost" />
                 </div>
               </div>
               <DialogFooter>
@@ -536,7 +578,7 @@ export function MaintenanceActions({
                 </Button>
                 <Button
                   disabled={isPending}
-                  onClick={() =>
+                  onClick={fm.handleSubmit(() =>
                     startTransition(async () => {
                       const result = await actOnMaintenanceRequest({
                         requestId,
@@ -545,13 +587,13 @@ export function MaintenanceActions({
                         cost: Number(cost) || 0,
                       })
                       if (!result.ok) {
-                        toast.error(result.error)
+                        if (!applyServerErrors(fm, result)) toast.error(result.error)
                         return
                       }
                       toast.success(result.message ?? "Resolved")
                       setResolveOpen(false)
                       router.refresh()
-                    })
+                    }))
                   }
                 >
                   Resolve

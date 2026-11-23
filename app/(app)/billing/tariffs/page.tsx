@@ -11,7 +11,11 @@ import { requirePermission } from "@/lib/rbac/guard"
 import { listTariffs } from "@/lib/queries/billing"
 import { formatCurrency } from "@/lib/format"
 import { toNumber } from "@/lib/billing/money"
-import { CHARGE_SOURCE_LABELS, CHARGE_SOURCE_TYPES } from "@/lib/validation/billing"
+import {
+  CHARGE_SOURCE_LABELS,
+  CHARGE_SOURCE_TYPES,
+} from "@/lib/validation/billing"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Tariffs" }
 export const dynamic = "force-dynamic"
@@ -21,9 +25,14 @@ export default async function TariffsPage({
 }: {
   searchParams: Promise<{ q?: string; category?: string }>
 }) {
-  const context = await requirePermission("billing:read", { nextPath: "/billing/tariffs" })
+  const context = await requirePermission("billing:read", {
+    nextPath: "/billing/tariffs",
+  })
   const params = await searchParams
-  const tariffs = await listTariffs(context, { q: params.q, category: params.category })
+  const tariffs = await listTariffs(context, {
+    q: params.q,
+    category: params.category,
+  })
 
   const currency = context.organization?.currency ?? "INR"
   const locale = context.organization?.locale ?? "en-IN"
@@ -55,13 +64,19 @@ export default async function TariffsPage({
                 <ArrowLeft /> Invoices
               </Link>
             </Button>
-            {canManage ? <TariffDialog currency={currency} locale={locale} /> : null}
+            {canManage ? (
+              <TariffDialog currency={currency} locale={locale} />
+            ) : null}
           </div>
         }
       />
 
       <div className="flex flex-wrap items-center gap-1.5">
-        <Button asChild size="xs" variant={params.category ? "outline" : "default"}>
+        <Button
+          asChild
+          size="xs"
+          variant={params.category ? "outline" : "default"}
+        >
           <Link href="/billing/tariffs">All</Link>
         </Button>
         {CHARGE_SOURCE_TYPES.map((value) => (
@@ -84,14 +99,14 @@ export default async function TariffsPage({
             name="q"
             defaultValue={params.q ?? ""}
             placeholder="Code or name…"
-            className="border-input bg-background h-7 w-48 rounded-md border px-2 text-xs"
+            className="h-7 w-48 rounded-md border border-input bg-background px-2 text-xs"
           />
         </form>
       </div>
 
       {byCategory.size === 0 ? (
         <Card>
-          <CardContent className="text-muted-foreground py-12 text-center text-xs">
+          <CardContent className="py-12 text-center text-xs text-muted-foreground">
             No tariffs in this category yet.
           </CardContent>
         </Card>
@@ -99,74 +114,82 @@ export default async function TariffsPage({
         Array.from(byCategory.entries()).map(([category, rows]) => (
           <Card key={category}>
             <CardContent className="space-y-2 py-3">
-              <p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
-                {CHARGE_SOURCE_LABELS[category as keyof typeof CHARGE_SOURCE_LABELS] ?? category} ·{" "}
-                {rows.length}
+              <p className="text-[11px] font-medium text-muted-foreground">
+                {CHARGE_SOURCE_LABELS[
+                  category as keyof typeof CHARGE_SOURCE_LABELS
+                ] ?? category}{" "}
+                · {rows.length}
               </p>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead className="text-muted-foreground">
-                    <tr>
-                      <th className="py-1 text-left font-medium">Code</th>
-                      <th className="py-1 text-left font-medium">Name</th>
-                      <th className="py-1 text-left font-medium">Department</th>
-                      <th className="py-1 text-right font-medium">Price</th>
-                      <th className="py-1 text-right font-medium">GST</th>
-                      <th className="py-1 text-left font-medium">Status</th>
-                      <th className="py-1 text-right font-medium" />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {rows.map((tariff) => (
-                      <tr key={tariff.id}>
-                        <td className="py-1 font-mono text-[11px]">{tariff.code}</td>
-                        <td className="py-1">
-                          {tariff.name}
-                          {tariff.notes ? (
-                            <span className="text-muted-foreground block text-[10px]">
-                              {tariff.notes}
-                            </span>
-                          ) : null}
-                        </td>
-                        <td className="text-muted-foreground py-1">
-                          {tariff.department?.name ?? "—"}
-                        </td>
-                        <td className="py-1 text-right tabular-nums">{money(toNumber(tariff.price))}</td>
-                        <td className="text-muted-foreground py-1 text-right tabular-nums">
-                          {toNumber(tariff.gstRate)}%
-                        </td>
-                        <td className="py-1">
-                          <Badge variant={tariff.isActive ? "secondary" : "outline"} className="text-[10px]">
-                            {tariff.isActive ? "active" : "retired"}
-                          </Badge>
-                        </td>
-                        <td className="py-1 text-right">
-                          {canManage ? (
-                            <TariffDialog
-                              currency={currency}
-                              locale={locale}
-                              tariff={{
-                                id: tariff.id,
-                                code: tariff.code,
-                                name: tariff.name,
-                                category: tariff.category,
-                                price: toNumber(tariff.price),
-                                gstRate: toNumber(tariff.gstRate),
-                                isActive: tariff.isActive,
-                              }}
-                              trigger={
-                                <Button size="xs" variant="ghost">
-                                  Edit
-                                </Button>
-                              }
-                            />
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataGrid
+                searchable={false}
+                columns={[
+                  { id: "code", header: "Code" },
+                  { id: "name", header: "Name" },
+                  { id: "department", header: "Department" },
+                  { id: "price", header: "Price", align: "right" },
+                  { id: "gst", header: "GST", align: "right" },
+                  { id: "status", header: "Status" },
+                  {
+                    id: "actions",
+                    header: "",
+                    align: "right",
+                    sortable: false,
+                  },
+                ]}
+                rows={rows.map((tariff) => ({
+                  id: String(tariff.id),
+                  cells: {
+                    code: <>{tariff.code}</>,
+                    name: (
+                      <>
+                        {tariff.name}
+                        {tariff.notes ? (
+                          <span className="block text-[10px] text-muted-foreground">
+                            {tariff.notes}
+                          </span>
+                        ) : null}
+                      </>
+                    ),
+                    department: <>{tariff.department?.name ?? "—"}</>,
+                    price: <>{money(toNumber(tariff.price))}</>,
+                    gst: <>{toNumber(tariff.gstRate)}%</>,
+                    status: (
+                      <>
+                        <Badge
+                          variant={tariff.isActive ? "secondary" : "outline"}
+                          className="text-[10px]"
+                        >
+                          {tariff.isActive ? "active" : "retired"}
+                        </Badge>
+                      </>
+                    ),
+                    actions: (
+                      <>
+                        {canManage ? (
+                          <TariffDialog
+                            currency={currency}
+                            locale={locale}
+                            tariff={{
+                              id: tariff.id,
+                              code: tariff.code,
+                              name: tariff.name,
+                              category: tariff.category,
+                              price: toNumber(tariff.price),
+                              gstRate: toNumber(tariff.gstRate),
+                              isActive: tariff.isActive,
+                            }}
+                            trigger={
+                              <Button size="xs" variant="ghost">
+                                Edit
+                              </Button>
+                            }
+                          />
+                        ) : null}
+                      </>
+                    ),
+                  },
+                }))}
+              />
             </CardContent>
           </Card>
         ))

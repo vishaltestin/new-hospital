@@ -46,8 +46,10 @@ import {
   reverseGoodsReceipt,
   upsertVendor,
 } from "@/lib/actions/procurement"
-import { STORE_ITEM_CATEGORIES, STORE_ITEM_CATEGORY_LABELS } from "@/lib/validation/operations"
+import { STORE_ITEM_CATEGORIES, STORE_ITEM_CATEGORY_LABELS, vendorSchema, requisitionSchema, requisitionDecisionSchema, purchaseOrderSchema, goodsReceiptSchema } from "@/lib/validation/operations"
 import type { ItemOption, StoreOption } from "@/components/operations/inventory-forms"
+import { FieldError, FormErrorSummary } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
 
 export type VendorOption = { id: string; label: string }
 
@@ -72,7 +74,7 @@ export function VendorDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(vendorSchema, { defaultValues: {
     code: vendor?.code ?? "",
     name: vendor?.name ?? "",
     category: vendor?.category ?? "OTHER",
@@ -82,7 +84,8 @@ export function VendorDialog({
     gstin: vendor?.gstin ?? "",
     paymentTermDays: String(vendor?.paymentTermDays ?? 30),
     rating: String(vendor?.rating ?? 3),
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   const set = (key: keyof typeof form, value: string) =>
     setForm((current) => ({ ...current, [key]: value }))
@@ -108,10 +111,12 @@ export function VendorDialog({
           <div className="space-y-1.5">
             <Label className="text-xs">Code</Label>
             <Input value={form.code} onChange={(event) => set("code", event.target.value)} />
+            <FieldError control={fm.control} name="code" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Name</Label>
             <Input value={form.name} onChange={(event) => set("name", event.target.value)} />
+            <FieldError control={fm.control} name="name" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Supplies</Label>
@@ -127,6 +132,7 @@ export function VendorDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="category" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Contact</Label>
@@ -134,18 +140,22 @@ export function VendorDialog({
               value={form.contactName}
               onChange={(event) => set("contactName", event.target.value)}
             />
+            <FieldError control={fm.control} name="contactName" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Phone</Label>
             <Input value={form.phone} onChange={(event) => set("phone", event.target.value)} />
+            <FieldError control={fm.control} name="phone" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Email</Label>
             <Input value={form.email} onChange={(event) => set("email", event.target.value)} />
+            <FieldError control={fm.control} name="email" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">GSTIN</Label>
             <Input value={form.gstin} onChange={(event) => set("gstin", event.target.value)} />
+            <FieldError control={fm.control} name="gstin" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Credit days</Label>
@@ -155,16 +165,18 @@ export function VendorDialog({
               value={form.paymentTermDays}
               onChange={(event) => set("paymentTermDays", event.target.value)}
             />
+            <FieldError control={fm.control} name="paymentTermDays" />
           </div>
         </div>
 
+        <FormErrorSummary control={fm.control} names={["rating"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertVendor({
                   id: vendor?.id ?? null,
@@ -180,13 +192,13 @@ export function VendorDialog({
                   isActive: true,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Truck />}
@@ -214,10 +226,17 @@ export function RequisitionDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [departmentId, setDepartmentId] = useState("none")
+  const fm = useZodForm(requisitionSchema, {
+    defaultValues: {
+      departmentId: "none",
+      justification: "",
+      lines: [{ itemId: items[0]?.id ?? "", quantity: "1", estimatedCost: "" }] as ReqLine[],
+    },
+  })
+  const [departmentId, setDepartmentId] = useField(fm, "departmentId")
   const [neededBy, setNeededBy] = useState("")
-  const [justification, setJustification] = useState("")
-  const [lines, setLines] = useState<ReqLine[]>([{ itemId: items[0]?.id ?? "", quantity: "1", estimatedCost: "" }])
+  const [justification, setJustification] = useField(fm, "justification")
+  const [lines, setLines] = useField(fm, "lines")
 
   const setLine = (index: number, patch: Partial<ReqLine>) =>
     setLines((current) =>
@@ -295,6 +314,7 @@ export function RequisitionDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="departmentId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Needed by</Label>
@@ -380,6 +400,7 @@ export function RequisitionDialog({
               onChange={(event) => setJustification(event.target.value)}
               placeholder="Why is this needed?"
             />
+            <FieldError control={fm.control} name="justification" />
           </div>
 
           <p className="text-muted-foreground text-xs">
@@ -394,7 +415,7 @@ export function RequisitionDialog({
           <Button
             variant="outline"
             disabled={isPending || lines.some((line) => !line.itemId)}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await createRequisition({
                   departmentId: departmentId === "none" ? null : departmentId,
@@ -411,13 +432,13 @@ export function RequisitionDialog({
                   })),
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Draft saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             Save draft
@@ -469,20 +490,25 @@ export function RequisitionDecision({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
-  const [note, setNote] = useState("")
+  const fm = useZodForm(requisitionDecisionSchema, {
+    defaultValues: {
+      note: "",
+    },
+  })
+  const [note, setNote] = useField(fm, "note")
 
-  const decide = (decision: "APPROVE" | "REJECT", reason?: string) =>
+  const decide = (decision: "APPROVE" | "REJECT", reason?: string) => fm.handleSubmit(() => ((decision: "APPROVE" | "REJECT", reason?: string) =>
     startTransition(async () => {
       const result = await decideRequisition({ requisitionId, decision, note: reason ?? null })
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(result.message ?? "Recorded")
       setOpen(false)
       setNote("")
       router.refresh()
-    })
+    }))(decision, reason))()
 
   return (
     <div className="flex items-center gap-1">
@@ -508,6 +534,7 @@ export function RequisitionDecision({
             onChange={(event) => setNote(event.target.value)}
             placeholder="Reason for rejection"
           />
+          <FieldError control={fm.control} name="note" />
           <DialogFooter>
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancel
@@ -542,20 +569,25 @@ export function PurchaseOrderDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [vendorId, setVendorId] = useState(vendors[0]?.id ?? "")
-  const [expectedAt, setExpectedAt] = useState("")
-  const [freight, setFreight] = useState("0")
-  const [notes, setNotes] = useState("")
-  const [lines, setLines] = useState<OrderLine[]>(
-    requisition && requisition.lines.length > 0
+  const fm = useZodForm(purchaseOrderSchema, {
+    defaultValues: {
+      vendorId: vendors[0]?.id ?? "",
+      notes: "",
+      lines: requisition && requisition.lines.length > 0
       ? requisition.lines.map((line) => ({
           itemId: line.itemId,
           quantity: String(line.quantity),
           unitPrice: String(line.estimatedCost ?? 0),
           taxRate: "12",
         }))
-      : [{ itemId: items[0]?.id ?? "", quantity: "1", unitPrice: "0", taxRate: "12" }]
-  )
+      : [{ itemId: items[0]?.id ?? "", quantity: "1", unitPrice: "0", taxRate: "12" }] as OrderLine[],
+    },
+  })
+  const [vendorId, setVendorId] = useField(fm, "vendorId")
+  const [expectedAt, setExpectedAt] = useState("")
+  const [freight, setFreight] = useState("0")
+  const [notes, setNotes] = useField(fm, "notes")
+  const [lines, setLines] = useField(fm, "lines")
 
   const setLine = (index: number, patch: Partial<OrderLine>) =>
     setLines((current) =>
@@ -611,6 +643,7 @@ export function PurchaseOrderDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="vendorId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Expected</Label>
@@ -708,6 +741,7 @@ export function PurchaseOrderDialog({
             <div className="space-y-1.5">
               <Label className="text-xs">Note</Label>
               <Input value={notes} onChange={(event) => setNotes(event.target.value)} />
+              <FieldError control={fm.control} name="notes" />
             </div>
           </div>
 
@@ -727,13 +761,14 @@ export function PurchaseOrderDialog({
           </div>
         </div>
 
+        <FormErrorSummary control={fm.control} names={["lines"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
-            disabled={isPending || !vendorId || lines.some((line) => !line.itemId)}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await createPurchaseOrder({
                   vendorId,
@@ -749,13 +784,13 @@ export function PurchaseOrderDialog({
                   })),
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Order raised")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <ShoppingCart />}
@@ -846,12 +881,12 @@ export function ReceiveDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [locationId, setLocationId] = useState(locations[0]?.id ?? "")
-  const [invoiceNo, setInvoiceNo] = useState("")
-  const [invoiceDate, setInvoiceDate] = useState("")
-  const [notes, setNotes] = useState("")
-  const [lines, setLines] = useState<ReceiveLine[]>(
-    order.lines.map((line) => ({
+  const fm = useZodForm(goodsReceiptSchema, {
+    defaultValues: {
+      locationId: locations[0]?.id ?? "",
+      invoiceNo: "",
+      notes: "",
+      lines: order.lines.map((line) => ({
       itemId: line.itemId,
       name: line.name,
       outstanding: line.outstanding,
@@ -860,8 +895,15 @@ export function ReceiveDialog({
       taxRate: String(line.taxRate),
       batchNo: "",
       rejectedQty: "0",
-    }))
-  )
+    })) as ReceiveLine[],
+      invoiceAmount: "",
+    },
+  })
+  const [locationId, setLocationId] = useField(fm, "locationId")
+  const [invoiceNo, setInvoiceNo] = useField(fm, "invoiceNo")
+  const [invoiceDate, setInvoiceDate] = useState("")
+  const [notes, setNotes] = useField(fm, "notes")
+  const [lines, setLines] = useField(fm, "lines")
 
   const setLine = (index: number, patch: Partial<ReceiveLine>) =>
     setLines((current) =>
@@ -879,7 +921,7 @@ export function ReceiveDialog({
         100,
     0
   )
-  const [invoiceAmount, setInvoiceAmount] = useState("")
+  const [invoiceAmount, setInvoiceAmount] = useField(fm, "invoiceAmount")
   const expected = Math.round((accepted + tax + order.freight) * 100) / 100
   const bill = invoiceAmount === "" ? expected : Number(invoiceAmount) || 0
   const variance = Math.round((bill - expected) * 100) / 100
@@ -918,10 +960,12 @@ export function ReceiveDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="locationId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Invoice no.</Label>
               <Input value={invoiceNo} onChange={(event) => setInvoiceNo(event.target.value)} />
+              <FieldError control={fm.control} name="invoiceNo" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Invoice date</Label>
@@ -993,10 +1037,12 @@ export function ReceiveDialog({
                 onChange={(event) => setInvoiceAmount(event.target.value)}
                 placeholder={String(expected)}
               />
+              <FieldError control={fm.control} name="invoiceAmount" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Note</Label>
               <Input value={notes} onChange={(event) => setNotes(event.target.value)} />
+              <FieldError control={fm.control} name="notes" />
             </div>
           </div>
 
@@ -1018,13 +1064,14 @@ export function ReceiveDialog({
           </div>
         </div>
 
+        <FormErrorSummary control={fm.control} names={["lines"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
-            disabled={isPending || !locationId}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await postGoodsReceipt({
                   orderId: order.id,
@@ -1044,13 +1091,13 @@ export function ReceiveDialog({
                   })),
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Receipt posted")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <PackageCheck />}

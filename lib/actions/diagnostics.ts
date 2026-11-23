@@ -47,6 +47,7 @@ import {
   interpretTextResult,
   summariseLabOrder,
 } from "@/lib/diagnostics/results"
+import { withTx } from "@/lib/db/tx"
 
 function revalidateDiagnostics(input: {
   patientId?: string
@@ -135,7 +136,7 @@ export const createLabOrder = protectedAction<
   }
 
   try {
-    const created = await prisma.$transaction(async (tx) => {
+    const created = await withTx(async (tx) => {
       const sequence = await consumeSequence(tx, "clinical.order")
       const order = await tx.clinicalOrder.create({
         data: {
@@ -280,7 +281,7 @@ export const collectSample = protectedAction<
   const collectedAt = collectedAtISO ? new Date(collectedAtISO) : new Date()
   const rejected = Boolean(rejectionReason && rejectionReason.trim().length > 0)
 
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     await tx.labSample.update({
       where: { id: order.sample!.id },
       data: rejected
@@ -400,7 +401,7 @@ export const saveLabResult = protectedAction<
     flag = interpreted.flag
   }
 
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     await tx.labOrderItem.update({
       where: { id: item.id },
       data: {
@@ -526,7 +527,7 @@ export const verifyLabResults = protectedAction<
     })
   }
 
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     await tx.labOrderItem.updateMany({
       where: { id: { in: verifiable.map((item) => item.id) } },
       data: { status: "VERIFIED", verifiedAt: new Date(), verifiedById: context.userId },
@@ -574,7 +575,7 @@ export const cancelDiagnosticOrder = protectedAction<
     })
   }
 
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     await tx.labOrderItem.updateMany({
       where: { orderId: order.id, status: { not: "VERIFIED" } },
       data: { status: "CANCELLED" },
@@ -640,7 +641,7 @@ export const createRadiologyOrder = protectedAction<
     })
   }
 
-  const created = await prisma.$transaction(async (tx) => {
+  const created = await withTx(async (tx) => {
     const sequence = await consumeSequence(tx, "clinical.order")
     const exam = exams[0]
     const order = await tx.clinicalOrder.create({
@@ -766,7 +767,7 @@ export const markStudyPerformed = protectedAction<
     return actionError("Only a scheduled study can be performed.", { code: "CONFLICT" })
   }
 
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     await tx.radiologyStudy.update({
       where: { id: study.id },
       data: {
@@ -828,7 +829,7 @@ export const saveRadiologyReport = protectedAction<
 
   const signing = data.sign
 
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     await tx.radiologyStudy.update({
       where: { id: study.id },
       data: {

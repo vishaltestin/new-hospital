@@ -9,6 +9,7 @@ import { NoPortalRecord, StatusPill } from "@/components/portal/portal-parts"
 import { requirePermission } from "@/lib/rbac/guard"
 import { getPortalBill, getPortalPatient } from "@/lib/queries/portal"
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/format"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Bill" }
 export const dynamic = "force-dynamic"
@@ -18,7 +19,9 @@ export default async function PortalBillPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  const context = await requirePermission("portal:access", { nextPath: "/portal/bills" })
+  const context = await requirePermission("portal:access", {
+    nextPath: "/portal/bills",
+  })
   const patient = await getPortalPatient(context)
   if (!patient) return <NoPortalRecord />
 
@@ -63,32 +66,27 @@ export default async function PortalBillPage({
           <CardTitle className="text-base">Charges</CardTitle>
         </CardHeader>
         <CardContent className="px-0">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-y bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
-                <th className="px-4 py-2 text-left font-medium">Date</th>
-                <th className="px-4 py-2 text-left font-medium">Description</th>
-                <th className="px-4 py-2 text-right font-medium">Qty</th>
-                <th className="px-4 py-2 text-right font-medium">Rate</th>
-                <th className="px-4 py-2 text-right font-medium">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {bill.items.map((item) => (
-                <tr key={item.id} className="border-b last:border-0">
-                  <td className="whitespace-nowrap px-4 py-2">{formatDate(item.serviceDate)}</td>
-                  <td className="px-4 py-2">{item.description}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{item.quantity}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">
-                    {formatCurrency(item.unitPrice)}
-                  </td>
-                  <td className="px-4 py-2 text-right tabular-nums">
-                    {formatCurrency(item.lineTotal)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataGrid
+            bare
+            columns={[
+              { id: "date", header: "Date" },
+              { id: "description", header: "Description", wrap: true },
+              { id: "qty", header: "Qty", align: "right" },
+              { id: "rate", header: "Rate", align: "right" },
+              { id: "amount", header: "Amount", align: "right" },
+            ]}
+            rows={bill.items.map((item) => ({
+              id: String(item.id),
+              className: "border-b last:border-0",
+              cells: {
+                date: <>{formatDate(item.serviceDate)}</>,
+                description: <>{item.description}</>,
+                qty: <>{item.quantity}</>,
+                rate: <>{formatCurrency(item.unitPrice)}</>,
+                amount: <>{formatCurrency(item.lineTotal)}</>,
+              },
+            }))}
+          />
         </CardContent>
       </Card>
 
@@ -103,11 +101,15 @@ export default async function PortalBillPage({
                 key={row.label}
                 className={
                   "flex items-center justify-between " +
-                  (row.strong ? "border-t pt-1 font-semibold" : "text-muted-foreground")
+                  (row.strong
+                    ? "border-t pt-1 font-semibold"
+                    : "text-muted-foreground")
                 }
               >
                 <span>{row.label}</span>
-                <span className="tabular-nums">{formatCurrency(row.value)}</span>
+                <span className="tabular-nums">
+                  {formatCurrency(row.value)}
+                </span>
               </div>
             ))}
           </CardContent>
@@ -119,17 +121,26 @@ export default async function PortalBillPage({
           </CardHeader>
           <CardContent className="space-y-2">
             {bill.payments.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nothing received against this bill yet.</p>
+              <p className="text-sm text-muted-foreground">
+                Nothing received against this bill yet.
+              </p>
             ) : (
               bill.payments.map((payment) => (
-                <div key={payment.id} className="flex items-center justify-between text-sm">
+                <div
+                  key={payment.id}
+                  className="flex items-center justify-between text-sm"
+                >
                   <span>
-                    <span className="block">{payment.method.replace(/_/g, " ").toLowerCase()}</span>
+                    <span className="block">
+                      {payment.method.replace(/_/g, " ").toLowerCase()}
+                    </span>
                     <span className="block text-[11px] text-muted-foreground">
                       {payment.paymentNo} · {formatDateTime(payment.receivedAt)}
                     </span>
                   </span>
-                  <span className="tabular-nums">{formatCurrency(payment.amount)}</span>
+                  <span className="tabular-nums">
+                    {formatCurrency(payment.amount)}
+                  </span>
                 </div>
               ))
             )}

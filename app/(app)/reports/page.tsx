@@ -6,10 +6,21 @@ import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { resolveRange } from "@/lib/analytics/rules"
-import { REPORTS, findReport, type ReportColumn, type ReportRow } from "@/lib/reports/catalog"
+import {
+  REPORTS,
+  findReport,
+  type ReportColumn,
+  type ReportRow,
+} from "@/lib/reports/catalog"
 import { requirePermission } from "@/lib/rbac/guard"
-import { formatCurrency, formatDate, formatDateTime, formatNumber } from "@/lib/format"
+import {
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+} from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Reports" }
 export const dynamic = "force-dynamic"
@@ -28,7 +39,9 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const context = await requirePermission("report:view", { nextPath: "/reports" })
+  const context = await requirePermission("report:view", {
+    nextPath: "/reports",
+  })
   const params = await searchParams
 
   const range = resolveRange(asString(params.from), asString(params.to))
@@ -42,7 +55,10 @@ export default async function ReportsPage({
           title="Reports"
           description="Reports you have permission to open."
           icon={FileSpreadsheet}
-          breadcrumb={[{ label: "Dashboard", href: "/dashboard" }, { label: "Reports" }]}
+          breadcrumb={[
+            { label: "Dashboard", href: "/dashboard" },
+            { label: "Reports" },
+          ]}
         />
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
@@ -76,7 +92,10 @@ export default async function ReportsPage({
         title="Reports"
         description={`${available.length} report(s) open to your role. Same query drives the table and the CSV.`}
         icon={FileSpreadsheet}
-        breadcrumb={[{ label: "Dashboard", href: "/dashboard" }, { label: "Reports" }]}
+        breadcrumb={[
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Reports" },
+        ]}
         actions={
           canExport ? (
             <Button asChild size="sm">
@@ -114,17 +133,25 @@ export default async function ReportsPage({
           <CardHeader className="gap-3">
             <div>
               <CardTitle className="text-base">{definition.title}</CardTitle>
-              <p className="mt-1 text-xs text-muted-foreground">{definition.description}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {definition.description}
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                <Filter className="size-3" /> {formatDate(range.from)} — {formatDate(range.to)}
+                <Filter className="size-3" /> {formatDate(range.from)} —{" "}
+                {formatDate(range.to)}
               </span>
               {QUICK_RANGES.map((preset) => {
                 const to = new Date()
                 const from = new Date(to.getTime() - preset.days * 86_400_000)
                 return (
-                  <Button key={preset.label} asChild size="xs" variant="outline">
+                  <Button
+                    key={preset.label}
+                    asChild
+                    size="xs"
+                    variant="outline"
+                  >
                     <Link
                       href={href({
                         from: from.toISOString().slice(0, 10),
@@ -145,42 +172,27 @@ export default async function ReportsPage({
               </p>
             ) : (
               <>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-y bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
-                        {definition.columns.map((column) => (
-                          <th
-                            key={column.key}
-                            className={cn(
-                              "whitespace-nowrap px-3 py-2 font-medium",
-                              isNumeric(column) ? "text-right" : "text-left"
-                            )}
-                          >
-                            {column.header}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.slice(0, PREVIEW_ROWS).map((row, index) => (
-                        <tr key={index} className="border-b last:border-0 hover:bg-muted/30">
-                          {definition.columns.map((column) => (
-                            <td
-                              key={column.key}
-                              className={cn(
-                                "whitespace-nowrap px-3 py-2",
-                                isNumeric(column) && "text-right tabular-nums"
-                              )}
-                            >
-                              {renderCell(column, row)}
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <DataGrid
+                  bare
+                  dense
+                  pageSize={25}
+                  searchPlaceholder="Filter these rows…"
+                  columns={definition.columns.map((column) => ({
+                    id: column.key,
+                    header: column.header,
+                    align: isNumeric(column) ? ("right" as const) : undefined,
+                    className: "whitespace-nowrap",
+                  }))}
+                  rows={rows.slice(0, PREVIEW_ROWS).map((row, index) => ({
+                    id: String(index),
+                    cells: Object.fromEntries(
+                      definition.columns.map((column) => [
+                        column.key,
+                        renderCell(column, row),
+                      ])
+                    ),
+                  }))}
+                />
                 <p className="px-4 pt-3 text-xs text-muted-foreground">
                   {rows.length > PREVIEW_ROWS
                     ? `Showing the first ${PREVIEW_ROWS} of ${formatNumber(rows.length)} row(s) — the export contains all of them.`
@@ -198,14 +210,19 @@ export default async function ReportsPage({
         </CardHeader>
         <CardContent className="space-y-1 text-xs text-muted-foreground">
           <p>
-            CSV money columns are plain numbers with two decimals — no currency symbol and no
-            thousands separators, so spreadsheets and accounting tools read them as amounts.
+            CSV money columns are plain numbers with two decimals — no currency
+            symbol and no thousands separators, so spreadsheets and accounting
+            tools read them as amounts.
           </p>
           <p>
-            Cells beginning with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code>{" "}
-            are prefixed with an apostrophe to stop a patient name being executed as a formula.
+            Cells beginning with <code>=</code>, <code>+</code>, <code>-</code>{" "}
+            or <code>@</code> are prefixed with an apostrophe to stop a patient
+            name being executed as a formula.
           </p>
-          <p>Every export is recorded in the audit trail with its row count and date range.</p>
+          <p>
+            Every export is recorded in the audit trail with its row count and
+            date range.
+          </p>
         </CardContent>
       </Card>
     </div>
@@ -217,7 +234,11 @@ function asString(value: string | string[] | undefined): string | undefined {
 }
 
 function isNumeric(column: ReportColumn) {
-  return column.format === "currency" || column.format === "number" || column.format === "percent"
+  return (
+    column.format === "currency" ||
+    column.format === "number" ||
+    column.format === "percent"
+  )
 }
 
 function renderCell(column: ReportColumn, row: ReportRow): string {

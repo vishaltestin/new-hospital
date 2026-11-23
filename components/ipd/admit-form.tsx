@@ -23,12 +23,11 @@ import {
 } from "@/components/patients/patient-picker"
 import { BedStatusBadge } from "@/components/clinical/status-badges"
 import { admitPatient } from "@/lib/actions/ipd"
-import {
-  ADMISSION_TYPES,
-  ADMISSION_TYPE_LABELS,
-} from "@/lib/validation/clinical"
+import { ADMISSION_TYPES, ADMISSION_TYPE_LABELS, admitPatientSchema } from "@/lib/validation/clinical"
 import { formatCurrency } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { FieldError, FormErrorSummary } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
 
 export interface AllocatableWard {
   id: string
@@ -66,22 +65,30 @@ export function AdmitForm({
   const [patient, setPatient] = useState<PickedPatient | null>(
     presetPatient ?? null
   )
-  const [wardId, setWardId] = useState("")
-  const [bedId, setBedId] = useState("")
-  const [type, setType] = useState<
-    "ELECTIVE" | "EMERGENCY" | "DAYCARE" | "TRANSFER_IN"
-  >("ELECTIVE")
+  const fm = useZodForm(admitPatientSchema, {
+    defaultValues: {
+      wardId: "",
+      bedId: "",
+      type: "ELECTIVE" as "ELECTIVE" | "EMERGENCY" | "DAYCARE" | "TRANSFER_IN",
+      departmentId: "",
+      reason: "",
+      notes: "",
+    },
+  })
+  const [wardId, setWardId] = useField(fm, "wardId")
+  const [bedId, setBedId] = useField(fm, "bedId")
+  const [type, setType] = useField(fm, "type")
   const [doctorId, setDoctorId] = useState("")
-  const [departmentId, setDepartmentId] = useState("")
-  const [reason, setReason] = useState("")
-  const [notes, setNotes] = useState("")
+  const [departmentId, setDepartmentId] = useField(fm, "departmentId")
+  const [reason, setReason] = useField(fm, "reason")
+  const [notes, setNotes] = useField(fm, "notes")
   const [expectedStay, setExpectedStay] = useState("3")
   const [deposit, setDeposit] = useState("0")
 
   const ward = wards.find((entry) => entry.id === wardId)
   const bed = ward?.beds.find((entry) => entry.id === bedId)
 
-  function submit() {
+  const submit = fm.handleSubmit(() => {
     if (!patient) {
       toast.error("Choose a patient first.")
       return
@@ -107,7 +114,7 @@ export function AdmitForm({
       })
 
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
 
@@ -115,7 +122,7 @@ export function AdmitForm({
       router.push(`/ipd/${result.data.id}`)
       router.refresh()
     })
-  }
+  })
 
   return (
     <div className="grid gap-4 lg:grid-cols-5">
@@ -152,6 +159,7 @@ export function AdmitForm({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="wardId" />
           </div>
 
           {ward ? (
@@ -206,6 +214,7 @@ export function AdmitForm({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="type" />
           </div>
 
           <div className="space-y-2">
@@ -238,6 +247,7 @@ export function AdmitForm({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="departmentId" />
           </div>
 
           <div className="space-y-2">
@@ -258,6 +268,7 @@ export function AdmitForm({
               onChange={(event) => setReason(event.target.value)}
               placeholder="Acute decompensated heart failure"
             />
+            <FieldError control={fm.control} name="reason" />
           </div>
 
           <div className="space-y-2">
@@ -278,11 +289,13 @@ export function AdmitForm({
               onChange={(event) => setNotes(event.target.value)}
               placeholder="Optional — allergies, attendant details, special instructions"
             />
+            <FieldError control={fm.control} name="notes" />
           </div>
         </section>
       </div>
 
       <aside className="lg:col-span-2">
+        <FormErrorSummary control={fm.control} names={["bedId"]} />
         <div className="sticky top-20 space-y-3 rounded-lg border bg-card p-4">
           <h2 className="text-sm font-medium">Admission summary</h2>
 
@@ -317,7 +330,7 @@ export function AdmitForm({
 
           <Button
             className="w-full"
-            disabled={isPending || !patient || !bedId}
+            disabled={isPending || !patient}
             onClick={submit}
           >
             {isPending ? (

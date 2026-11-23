@@ -197,6 +197,15 @@ export const doctorProfileSchema = z.object({
 
 export type DoctorProfileInput = z.infer<typeof doctorProfileSchema>
 
+export const doctorProfileUpdateSchema = doctorProfileSchema
+  .omit({ userId: true })
+  .extend({
+    doctorProfileId: z.string().min(1),
+    isActive: z.boolean().default(true),
+  })
+
+export type DoctorProfileUpdateInput = z.infer<typeof doctorProfileUpdateSchema>
+
 // ─── OPD queue ───────────────────────────────────────────────────────────────
 
 export const issueTokenSchema = z.object({

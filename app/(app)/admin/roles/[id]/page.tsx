@@ -6,6 +6,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { PageHeader } from "@/components/page-header"
+import { DeleteRoleButton } from "@/components/admin/delete-role-button"
 import { PermissionMatrix } from "@/components/admin/permission-matrix"
 import { requirePermission } from "@/lib/rbac/guard"
 import { getRoleWithPermissions } from "@/lib/queries/admin"
@@ -51,6 +52,13 @@ export default async function RoleDetailPage({
             <Badge variant="outline" className="h-8 gap-1 px-2.5 font-normal">
               <Users className="size-3.5" /> {role._count.users} assigned
             </Badge>
+            {!role.isSystem && context.can("role:delete") ? (
+              <DeleteRoleButton
+                roleId={role.id}
+                roleName={role.name}
+                assignedUsers={role._count.users}
+              />
+            ) : null}
           </>
         }
       />

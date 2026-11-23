@@ -7,14 +7,6 @@ import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import {
   HousekeepingActions,
   NewHousekeepingTaskDialog,
   VerifyTaskDialog,
@@ -35,6 +27,7 @@ import {
 import { listBedOptions } from "@/lib/queries/inventory"
 import { HOUSEKEEPING_TYPE_LABELS } from "@/lib/validation/operations"
 import { formatDateTime, formatRelative } from "@/lib/format"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Housekeeping" }
 export const dynamic = "force-dynamic"
@@ -44,12 +37,17 @@ export default async function HousekeepingPage({
 }: {
   searchParams: Promise<{ status?: string; wardId?: string }>
 }) {
-  const context = await requirePermission("housekeeping:read", { nextPath: "/housekeeping" })
+  const context = await requirePermission("housekeeping:read", {
+    nextPath: "/housekeeping",
+  })
   const params = await searchParams
 
   const [summary, tasks, readiness, wards, beds, staff] = await Promise.all([
     getHousekeepingSummary(context),
-    listHousekeepingTasks(context, { status: params.status ?? undefined, wardId: params.wardId }),
+    listHousekeepingTasks(context, {
+      status: params.status ?? undefined,
+      wardId: params.wardId,
+    }),
     getBedReadiness(context),
     listHousekeepingWards(context),
     listBedOptions(context),
@@ -58,7 +56,10 @@ export default async function HousekeepingPage({
 
   const canManage = context.can("housekeeping:manage")
   const open = tasks.filter(
-    (task) => task.status === "PENDING" || task.status === "IN_PROGRESS" || task.status === "DONE"
+    (task) =>
+      task.status === "PENDING" ||
+      task.status === "IN_PROGRESS" ||
+      task.status === "DONE"
   )
 
   return (
@@ -67,15 +68,24 @@ export default async function HousekeepingPage({
         title="Housekeeping"
         description="Rooms come back into service through this board: a discharged bed is cleaned, then verified, then allocatable."
         icon={Sparkles}
-        breadcrumb={[{ label: "Dashboard", href: "/dashboard" }, { label: "Housekeeping" }]}
+        breadcrumb={[
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Housekeeping" },
+        ]}
         actions={
           canManage ? (
             <NewHousekeepingTaskDialog
               wards={wards.map((ward) => ({ id: ward.id, label: ward.name }))}
-              beds={beds.map((bed) => ({ id: bed.id, label: bed.label, wardId: bed.wardId }))}
+              beds={beds.map((bed) => ({
+                id: bed.id,
+                label: bed.label,
+                wardId: bed.wardId,
+              }))}
               staff={staff.map((person) => ({
                 id: person.id,
-                label: person.designation ? `${person.name} — ${person.designation}` : person.name,
+                label: person.designation
+                  ? `${person.name} — ${person.designation}`
+                  : person.name,
               }))}
             />
           ) : null
@@ -116,7 +126,7 @@ export default async function HousekeepingPage({
             <select
               name="wardId"
               defaultValue={params.wardId ?? ""}
-              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              className="h-7 rounded-md border border-input bg-background px-2 text-xs"
             >
               <option value="">All wards</option>
               {wards.map((ward) => (
@@ -128,7 +138,7 @@ export default async function HousekeepingPage({
             <select
               name="status"
               defaultValue={params.status ?? ""}
-              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              className="h-7 rounded-md border border-input bg-background px-2 text-xs"
             >
               <option value="">All statuses</option>
               <option value="open">Open</option>
@@ -142,49 +152,64 @@ export default async function HousekeepingPage({
         </CardHeader>
         <CardContent className="p-0">
           {tasks.length === 0 ? (
-            <p className="text-muted-foreground p-6 text-center text-sm">
+            <p className="p-6 text-center text-sm text-muted-foreground">
               Nothing open. A discharge raises a clean automatically.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Job</TableHead>
-                  <TableHead>Location</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Due</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {tasks.slice(0, 25).map((task) => (
-                  <TableRow key={task.id}>
-                    <TableCell>
+            <DataGrid
+              bare
+              columns={[
+                { id: "job", header: "Job", wrap: true },
+                { id: "location", header: "Location", wrap: true },
+                { id: "type", header: "Type" },
+                { id: "priority", header: "Priority" },
+                { id: "status", header: "Status" },
+                { id: "due", header: "Due" },
+                { id: "action", header: "Action", align: "right" },
+              ]}
+              rows={tasks.slice(0, 25).map((task) => ({
+                id: String(task.id),
+                cells: {
+                  job: (
+                    <>
                       <p className="font-mono text-xs">{task.taskNo}</p>
-                      <p className="text-muted-foreground text-[11px]">
-                        {task.requestedBy?.name ? `raised by ${task.requestedBy.name}` : "system"}
+                      <p className="text-[11px] text-muted-foreground">
+                        {task.requestedBy?.name
+                          ? `raised by ${task.requestedBy.name}`
+                          : "system"}
                         {task.assignedTo ? ` · ${task.assignedTo.name}` : ""}
                       </p>
-                    </TableCell>
-                    <TableCell className="text-xs">
+                    </>
+                  ),
+                  location: (
+                    <>
                       {task.ward?.name ?? "—"}
                       {task.bed ? ` · ${task.bed.code}` : ""}
-                    </TableCell>
-                    <TableCell className="text-xs">
+                    </>
+                  ),
+                  type: (
+                    <>
                       {HOUSEKEEPING_TYPE_LABELS[
                         task.type as keyof typeof HOUSEKEEPING_TYPE_LABELS
                       ] ?? task.type}
-                      <span className="text-muted-foreground"> · {task.slaMinutes} min SLA</span>
-                    </TableCell>
-                    <TableCell>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {task.slaMinutes} min SLA
+                      </span>
+                    </>
+                  ),
+                  priority: (
+                    <>
                       <PriorityBadge value={task.priority} />
-                    </TableCell>
-                    <TableCell>
+                    </>
+                  ),
+                  status: (
+                    <>
                       <HousekeepingStatusBadge value={task.status} />
-                    </TableCell>
-                    <TableCell className="text-[11px]">
+                    </>
+                  ),
+                  due: (
+                    <>
                       <div className="flex items-center gap-1">
                         <span className="text-muted-foreground">
                           {task.dueAt ? formatRelative(task.dueAt) : "—"}
@@ -196,16 +221,23 @@ export default async function HousekeepingPage({
                           done {formatDateTime(task.completedAt)}
                         </span>
                       ) : null}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {canManage && task.status !== "VERIFIED" && task.status !== "CANCELLED" ? (
-                        <HousekeepingActions taskId={task.id} status={task.status} />
+                    </>
+                  ),
+                  action: (
+                    <>
+                      {canManage &&
+                      task.status !== "VERIFIED" &&
+                      task.status !== "CANCELLED" ? (
+                        <HousekeepingActions
+                          taskId={task.id}
+                          status={task.status}
+                        />
                       ) : null}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                    </>
+                  ),
+                },
+              }))}
+            />
           )}
         </CardContent>
       </Card>
@@ -222,26 +254,33 @@ export default async function HousekeepingPage({
           </CardHeader>
           <CardContent className="p-0">
             {readiness.rows.length === 0 ? (
-              <p className="text-muted-foreground p-6 text-center text-sm">
+              <p className="p-6 text-center text-sm text-muted-foreground">
                 Every bed is either occupied or ready.
               </p>
             ) : (
               <div className="divide-y">
                 {readiness.rows.slice(0, 10).map((bed) => (
-                  <div key={bed.id} className="flex items-center justify-between px-4 py-2">
+                  <div
+                    key={bed.id}
+                    className="flex items-center justify-between px-4 py-2"
+                  >
                     <div>
                       <p className="text-sm">
                         {bed.ward.name} · {bed.code}
                       </p>
-                      <p className="text-muted-foreground text-[11px]">
+                      <p className="text-[11px] text-muted-foreground">
                         {bed.housekeepingTasks[0]
-                          ? `${bed.housekeepingTasks[0].taskNo} · ${HOUSEKEEPING_TYPE_LABELS[
-                              bed.housekeepingTasks[0].type as keyof typeof HOUSEKEEPING_TYPE_LABELS
-                            ] ?? bed.housekeepingTasks[0].type}`
+                          ? `${bed.housekeepingTasks[0].taskNo} · ${
+                              HOUSEKEEPING_TYPE_LABELS[
+                                bed.housekeepingTasks[0]
+                                  .type as keyof typeof HOUSEKEEPING_TYPE_LABELS
+                              ] ?? bed.housekeepingTasks[0].type
+                            }`
                           : "no job open"}
                       </p>
                     </div>
-                    {canManage && bed.housekeepingTasks[0]?.status === "DONE" ? (
+                    {canManage &&
+                    bed.housekeepingTasks[0]?.status === "DONE" ? (
                       <VerifyTaskDialog
                         taskId={bed.housekeepingTasks[0].id}
                         taskNo={bed.housekeepingTasks[0].taskNo}
@@ -260,11 +299,13 @@ export default async function HousekeepingPage({
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Still awaiting verification</CardTitle>
+            <CardTitle className="text-sm">
+              Still awaiting verification
+            </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             {open.filter((task) => task.status === "DONE").length === 0 ? (
-              <p className="text-muted-foreground p-6 text-center text-sm">
+              <p className="p-6 text-center text-sm text-muted-foreground">
                 Nothing is waiting on a supervisor.
               </p>
             ) : (
@@ -272,17 +313,29 @@ export default async function HousekeepingPage({
                 {open
                   .filter((task) => task.status === "DONE")
                   .map((task) => (
-                    <div key={task.id} className="flex items-center justify-between px-4 py-2">
+                    <div
+                      key={task.id}
+                      className="flex items-center justify-between px-4 py-2"
+                    >
                       <div>
                         <p className="font-mono text-xs">{task.taskNo}</p>
-                        <p className="text-muted-foreground text-[11px]">
+                        <p className="text-[11px] text-muted-foreground">
                           {task.ward?.name ?? "—"}
                           {task.bed ? ` · ${task.bed.code}` : ""}
-                          {task.completedBy ? ` · ${task.completedBy.name}` : ""}
-                          {task.minutes !== null ? ` · ${task.minutes} min` : ""}
+                          {task.completedBy
+                            ? ` · ${task.completedBy.name}`
+                            : ""}
+                          {task.minutes !== null
+                            ? ` · ${task.minutes} min`
+                            : ""}
                         </p>
                       </div>
-                      {canManage ? <VerifyTaskDialog taskId={task.id} taskNo={task.taskNo} /> : null}
+                      {canManage ? (
+                        <VerifyTaskDialog
+                          taskId={task.id}
+                          taskNo={task.taskNo}
+                        />
+                      ) : null}
                     </div>
                   ))}
               </div>

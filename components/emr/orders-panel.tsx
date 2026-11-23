@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2, Plus, X } from "lucide-react"
 import { toast } from "sonner"
@@ -19,13 +19,10 @@ import {
   OrderStatusBadge,
 } from "@/components/clinical/status-badges"
 import { createClinicalOrder, updateOrderStatus } from "@/lib/actions/emr"
-import {
-  ORDER_PRIORITIES,
-  ORDER_PRIORITY_LABELS,
-  ORDER_TYPES,
-  ORDER_TYPE_LABELS,
-} from "@/lib/validation/clinical"
+import { ORDER_PRIORITIES, ORDER_PRIORITY_LABELS, ORDER_TYPES, ORDER_TYPE_LABELS, clinicalOrderSchema } from "@/lib/validation/clinical"
 import { formatDateTime } from "@/lib/format"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
 
 export interface OrderRow {
   id: string
@@ -58,13 +55,18 @@ export function OrdersPanel({
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
-  const [type, setType] = useState<"LAB" | "RADIOLOGY" | "PHARMACY">("LAB")
-  const [priority, setPriority] = useState<"ROUTINE" | "URGENT" | "STAT">(
-    "ROUTINE"
-  )
-  const [summary, setSummary] = useState("")
+  const fm = useZodForm(clinicalOrderSchema, {
+    defaultValues: {
+      type: "LAB" as "LAB" | "RADIOLOGY" | "PHARMACY",
+      priority: "ROUTINE" as "ROUTINE" | "URGENT" | "STAT",
+      summary: "",
+    },
+  })
+  const [type, setType] = useField(fm, "type")
+  const [priority, setPriority] = useField(fm, "priority")
+  const [summary, setSummary] = useField(fm, "summary")
 
-  function create() {
+  const create = fm.handleSubmit(() => {
     startTransition(async () => {
       const result = await createClinicalOrder({
         patientId,
@@ -75,14 +77,14 @@ export function OrdersPanel({
         summary,
       })
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(result.message ?? "Order placed")
       setSummary("")
       router.refresh()
     })
-  }
+  })
 
   function move(
     orderId: string,
@@ -119,6 +121,7 @@ export function OrdersPanel({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="type" />
             <Select
               value={priority}
               onValueChange={(value) => setPriority(value as typeof priority)}
@@ -134,15 +137,17 @@ export function OrdersPanel({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="priority" />
             <Input
               value={summary}
               onChange={(event) => setSummary(event.target.value)}
               placeholder="What are you ordering?"
               className="h-8 flex-1"
             />
+            <FieldError control={fm.control} name="summary" />
             <Button
               size="sm"
-              disabled={isPending || summary.trim().length < 2}
+              disabled={isPending}
               onClick={create}
             >
               {isPending ? <Loader2 className="animate-spin" /> : <Plus />}

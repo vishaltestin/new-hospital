@@ -1,6 +1,12 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { AlertTriangle, Boxes, PackageCheck, Pill, ShieldAlert } from "lucide-react"
+import {
+  AlertTriangle,
+  Boxes,
+  PackageCheck,
+  Pill,
+  ShieldAlert,
+} from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/page-header"
@@ -16,6 +22,7 @@ import {
   type PharmacyScope,
 } from "@/lib/queries/pharmacy"
 import { formatCurrency, formatRelative } from "@/lib/format"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Pharmacy" }
 export const dynamic = "force-dynamic"
@@ -32,7 +39,9 @@ export default async function PharmacyPage({
 }: {
   searchParams: Promise<{ scope?: string; q?: string }>
 }) {
-  const context = await requirePermission("pharmacy:read", { nextPath: "/pharmacy" })
+  const context = await requirePermission("pharmacy:read", {
+    nextPath: "/pharmacy",
+  })
   const params = await searchParams
   const scope = (SCOPES.find((item) => item.key === params.scope)?.key ??
     "pending") as PharmacyScope
@@ -77,9 +86,15 @@ export default async function PharmacyPage({
           value={stats.pending}
           hint={`${stats.controlledPending} with controlled drugs`}
           icon={PackageCheck}
-          className={stats.controlledPending > 0 ? "border-destructive/40" : undefined}
+          className={
+            stats.controlledPending > 0 ? "border-destructive/40" : undefined
+          }
         />
-        <StatCard label="Dispensed today" value={stats.dispensedToday} icon={PackageCheck} />
+        <StatCard
+          label="Dispensed today"
+          value={stats.dispensedToday}
+          icon={PackageCheck}
+        />
         <StatCard
           label="Low stock batches"
           value={stats.lowStock}
@@ -111,114 +126,131 @@ export default async function PharmacyPage({
             name="q"
             defaultValue={params.q ?? ""}
             placeholder="Rx no, UHID or name…"
-            className="border-input bg-background h-7 w-56 rounded-md border px-2 text-xs"
+            className="h-7 w-56 rounded-md border border-input bg-background px-2 text-xs"
           />
         </form>
       </div>
 
-      <div className="overflow-hidden rounded-lg border">
-        <table className="w-full text-xs">
-          <thead className="bg-muted/50 text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2 text-left font-medium">Prescription</th>
-              <th className="px-3 py-2 text-left font-medium">Patient</th>
-              <th className="px-3 py-2 text-left font-medium">Drugs</th>
-              <th className="px-3 py-2 text-left font-medium">Context</th>
-              <th className="px-3 py-2 text-left font-medium">Progress</th>
-              <th className="px-3 py-2 text-left font-medium">Status</th>
-              <th className="px-3 py-2 text-right font-medium">Written</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="text-muted-foreground px-3 py-10 text-center">
-                  Nothing waiting in this bucket.
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => (
-                <tr key={row.id} className="hover:bg-muted/40">
-                  <td className="px-3 py-2">
-                    <Link
-                      href={`/pharmacy/${row.id}`}
-                      className="font-mono text-[11px] hover:underline"
-                    >
-                      {row.prescriptionNo}
-                    </Link>
-                    {row.hasControlled ? (
-                      <div className="mt-0.5">
-                        <ControlledBadge />
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="px-3 py-2">
-                    <Link href={`/patients/${row.patient.id}`} className="hover:underline">
-                      {row.patient.firstName} {row.patient.lastName}
-                    </Link>
-                    <p className="text-muted-foreground font-mono text-[10px]">
-                      {row.patient.mrn}
+      <DataGrid
+        searchable={false}
+        columns={[
+          { id: "prescription", header: "Prescription" },
+          { id: "patient", header: "Patient" },
+          { id: "drugs", header: "Drugs", wrap: true },
+          { id: "context", header: "Context", wrap: true },
+          { id: "progress", header: "Progress" },
+          { id: "status", header: "Status" },
+          { id: "written", header: "Written", align: "right" },
+        ]}
+        rows={rows.map((row) => ({
+          id: String(row.id),
+          className: "hover:bg-muted/40",
+          cells: {
+            prescription: (
+              <>
+                <Link
+                  href={`/pharmacy/${row.id}`}
+                  className="font-mono text-[11px] hover:underline"
+                >
+                  {row.prescriptionNo}
+                </Link>
+                {row.hasControlled ? (
+                  <div className="mt-0.5">
+                    <ControlledBadge />
+                  </div>
+                ) : null}
+              </>
+            ),
+            patient: (
+              <>
+                <Link
+                  href={`/patients/${row.patient.id}`}
+                  className="hover:underline"
+                >
+                  {row.patient.firstName} {row.patient.lastName}
+                </Link>
+                <p className="font-mono text-[10px] text-muted-foreground">
+                  {row.patient.mrn}
+                </p>
+              </>
+            ),
+            drugs: (
+              <>
+                <div className="space-y-0.5">
+                  {row.items.slice(0, 3).map((item) => (
+                    <p key={item.id}>
+                      {item.drugName} {item.strength}
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {item.dose} · {item.frequency}
+                      </span>
                     </p>
-                  </td>
-                  <td className="px-3 py-2">
-                    <div className="space-y-0.5">
-                      {row.items.slice(0, 3).map((item) => (
-                        <p key={item.id}>
-                          {item.drugName} {item.strength}
-                          <span className="text-muted-foreground">
-                            {" "}
-                            · {item.dose} · {item.frequency}
-                          </span>
-                        </p>
-                      ))}
-                      {row.items.length > 3 ? (
-                        <p className="text-muted-foreground">+{row.items.length - 3} more</p>
-                      ) : null}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2">
-                    {row.admission ? (
-                      <Link href={`/ipd/${row.admission.id}`} className="hover:underline">
-                        {row.admission.admissionNo}
-                        <span className="text-muted-foreground block text-[10px]">
-                          {row.admission.ward?.name ?? "IPD"}
-                        </span>
-                      </Link>
-                    ) : row.encounter ? (
-                      <Link href={`/encounters/${row.encounter.id}`} className="hover:underline">
-                        {row.encounter.encounterNo}
-                      </Link>
-                    ) : (
-                      <span className="text-muted-foreground">OPD</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2">
-                    <span className="text-muted-foreground">{row.progress.label}</span>
-                    <p className="text-muted-foreground text-[10px]">
-                      {row.progress.dispensedUnits}/{row.progress.totalUnits} units
+                  ))}
+                  {row.items.length > 3 ? (
+                    <p className="text-muted-foreground">
+                      +{row.items.length - 3} more
                     </p>
-                  </td>
-                  <td className="px-3 py-2">
-                    <PrescriptionStatusBadge status={row.status} />
-                  </td>
-                  <td className="text-muted-foreground px-3 py-2 text-right text-[10px]">
-                    {formatRelative(row.prescribedAt)}
-                    <span className="block">{row.prescribedBy?.name ?? "—"}</span>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+                  ) : null}
+                </div>
+              </>
+            ),
+            context: (
+              <>
+                {row.admission ? (
+                  <Link
+                    href={`/ipd/${row.admission.id}`}
+                    className="hover:underline"
+                  >
+                    {row.admission.admissionNo}
+                    <span className="block text-[10px] text-muted-foreground">
+                      {row.admission.ward?.name ?? "IPD"}
+                    </span>
+                  </Link>
+                ) : row.encounter ? (
+                  <Link
+                    href={`/encounters/${row.encounter.id}`}
+                    className="hover:underline"
+                  >
+                    {row.encounter.encounterNo}
+                  </Link>
+                ) : (
+                  <span className="text-muted-foreground">OPD</span>
+                )}
+              </>
+            ),
+            progress: (
+              <>
+                <span className="text-muted-foreground">
+                  {row.progress.label}
+                </span>
+                <p className="text-[10px] text-muted-foreground">
+                  {row.progress.dispensedUnits}/{row.progress.totalUnits} units
+                </p>
+              </>
+            ),
+            status: (
+              <>
+                <PrescriptionStatusBadge status={row.status} />
+              </>
+            ),
+            written: (
+              <>
+                {formatRelative(row.prescribedAt)}
+                <span className="block">{row.prescribedBy?.name ?? "—"}</span>
+              </>
+            ),
+          },
+        }))}
+        emptyState="Nothing waiting in this bucket."
+      />
 
-      <p className="text-muted-foreground text-[11px]">
-        {rows.length} prescription{rows.length === 1 ? "" : "s"} · dispensed amounts are parked for
-        billing and carry the GST rate of each drug.{" "}
+      <p className="text-[11px] text-muted-foreground">
+        {rows.length} prescription{rows.length === 1 ? "" : "s"} · dispensed
+        amounts are parked for billing and carry the GST rate of each drug.{" "}
         {stats.controlledPending > 0 ? (
-          <span className="text-destructive flex items-center gap-1">
-            <ShieldAlert className="size-3" /> {stats.controlledPending} prescription(s) include a
-            controlled substance.
+          <span className="flex items-center gap-1 text-destructive">
+            <ShieldAlert className="size-3" /> {stats.controlledPending}{" "}
+            prescription(s) include a controlled substance.
           </span>
         ) : null}
       </p>

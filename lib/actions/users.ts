@@ -13,6 +13,7 @@ import {
   type CreateUserInput,
 } from "@/lib/validation/user"
 import { actionError, actionOk, fromZodError } from "@/lib/result"
+import { withTx } from "@/lib/db/tx"
 
 function blankToNull(value: string | undefined | null): string | null {
   if (!value) return null
@@ -122,6 +123,13 @@ export const updateUser = protectedAction<
   })
   if (!target) return actionError("User not found.", { code: "NOT_FOUND" })
 
+  // Nobody can lock themselves out of the system from this screen.
+  if (target.id === context.userId && parsed.data.status !== "ACTIVE") {
+    return actionError("You cannot suspend or deactivate your own account.", {
+      code: "FORBIDDEN",
+    })
+  }
+
   await prisma.user.update({
     where: { id: parsed.data.id },
     data: {
@@ -162,6 +170,13 @@ export const setUserRoles = protectedAction<
 
   const { userId, assignments } = parsed.data
 
+  if (userId === context.userId) {
+    return actionError(
+      "You cannot change your own role assignments. Ask another administrator.",
+      { code: "FORBIDDEN" }
+    )
+  }
+
   if (!context.isSuperAdmin) {
     const privileged = await prisma.role.findFirst({
       where: {
@@ -180,7 +195,7 @@ export const setUserRoles = protectedAction<
     }
   }
 
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     await tx.userRole.deleteMany({ where: { userId } })
     await tx.userRole.createMany({
       data: assignments.map((entry) => ({
@@ -209,6 +224,12 @@ export const resetUserPassword = protectedAction<
 >("user:reset", async (_context, input) => {
   const parsed = resetUserPasswordSchema.safeParse(input)
   if (!parsed.success) return fromZodError(parsed.error)
+
+  const exists = await prisma.user.findUnique({
+    where: { id: parsed.data.userId },
+    select: { id: true },
+  })
+  if (!exists) return actionError("User not found.", { code: "NOT_FOUND" })
 
   await prisma.user.update({
     where: { id: parsed.data.userId },

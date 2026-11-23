@@ -30,6 +30,9 @@ import {
   saveRadiologyReport,
   scheduleStudy,
 } from "@/lib/actions/diagnostics"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
+import { studyReportSchema } from "@/lib/validation/diagnostics"
 
 function toLocalInput(date: Date) {
   const pad = (value: number) => String(value).padStart(2, "0")
@@ -68,12 +71,18 @@ export function StudyActions({
   )
   const [contrast, setContrast] = useState(false)
   const [dose, setDose] = useState("")
-  const [findings, setFindings] = useState(existing?.findings ?? "")
-  const [impression, setImpression] = useState(existing?.impression ?? "")
-  const [recommendation, setRecommendation] = useState(
-    existing?.recommendation ?? ""
-  )
-  const [critical, setCritical] = useState(existing?.isCritical ?? false)
+  const fm = useZodForm(studyReportSchema, {
+    defaultValues: {
+      findings: existing?.findings ?? "",
+      impression: existing?.impression ?? "",
+      recommendation: existing?.recommendation ?? "",
+      isCritical: existing?.isCritical ?? false,
+    },
+  })
+  const [findings, setFindings] = useField(fm, "findings")
+  const [impression, setImpression] = useField(fm, "impression")
+  const [recommendation, setRecommendation] = useField(fm, "recommendation")
+  const [critical, setCritical] = useField(fm, "isCritical")
 
   const scheduled = status === "REQUESTED" || status === "SCHEDULED"
   const performed =
@@ -113,7 +122,7 @@ export function StudyActions({
     })
   }
 
-  function report(sign: boolean) {
+  const report = (sign: boolean) => fm.handleSubmit(() => {
     startTransition(async () => {
       const result = await saveRadiologyReport({
         studyId,
@@ -124,14 +133,14 @@ export function StudyActions({
         sign,
       })
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(result.message ?? "Saved")
       setReportOpen(false)
       router.refresh()
     })
-  }
+  })()
 
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -256,6 +265,7 @@ export function StudyActions({
                 onChange={(event) => setFindings(event.target.value)}
                 placeholder="Lungs are clear. No focal consolidation…"
               />
+              <FieldError control={fm.control} name="findings" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Impression</Label>
@@ -265,6 +275,7 @@ export function StudyActions({
                 onChange={(event) => setImpression(event.target.value)}
                 placeholder="No significant abnormality."
               />
+              <FieldError control={fm.control} name="impression" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Recommendation (optional)</Label>
@@ -273,6 +284,7 @@ export function StudyActions({
                 onChange={(event) => setRecommendation(event.target.value)}
                 placeholder="Correlate clinically; repeat in 6 weeks."
               />
+              <FieldError control={fm.control} name="recommendation" />
             </div>
             <label className="flex items-center gap-2 text-xs">
               <Checkbox

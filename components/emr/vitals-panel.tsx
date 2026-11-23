@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Activity, Loader2 } from "lucide-react"
 import { toast } from "sonner"
@@ -11,9 +11,18 @@ import { Label } from "@/components/ui/label"
 import { VitalsTrend } from "@/components/emr/vitals-trend"
 import { VitalsQuickStats } from "@/components/emr/vitals-quick-stats"
 import { recordVitals } from "@/lib/actions/emr"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
+import { vitalSignsSchema } from "@/lib/validation/clinical"
 import { formatDateTime } from "@/lib/format"
-import { bmi, bmiBand, bmiInterpretable, toVitalsPoints } from "@/lib/clinical/vitals"
+import {
+  bmi,
+  bmiBand,
+  bmiInterpretable,
+  toVitalsPoints,
+} from "@/lib/clinical/vitals"
 import { cn } from "@/lib/utils"
+import { DataGrid } from "@/components/data-grid"
 
 export interface VitalsRow {
   id: string
@@ -55,24 +64,11 @@ const MEASUREMENT_FIELDS = [
 
 type Draft = Record<string, string>
 
-function isAbnormal(key: string, value: number): boolean {
-  switch (key) {
-    case "temperatureC":
-      return value >= 38 || value < 35.5
-    case "pulse":
-      return value > 100 || value < 60
-    case "respRate":
-      return value > 20 || value < 12
-    case "systolic":
-      return value >= 140 || value < 90
-    case "diastolic":
-      return value >= 90 || value < 60
-    case "spo2":
-      return value < 94
-    default:
-      return false
-  }
-}
+const VITAL_KEYS = [...PRIMARY_FIELDS, ...MEASUREMENT_FIELDS].map(
+  (field) => field.key
+)
+const EMPTY_DRAFT: Draft = Object.fromEntries(VITAL_KEYS.map((key) => [key, ""]))
+
 
 export function VitalsPanel({
   patientId,
@@ -92,13 +88,17 @@ export function VitalsPanel({
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
-  const [draft, setDraft] = useState<Draft>({})
+  // Every vital is range-checked by vitalSignsSchema as it is typed.
+  const fm = useZodForm(vitalSignsSchema, { defaultValues: EMPTY_DRAFT })
+  const [draft, setDraft] = useFormValues(fm)
+  const hasAnyValue = VITAL_KEYS.some((key) => (draft[key] ?? "").trim() !== "")
 
   const points = toVitalsPoints(vitals)
   const draftBmi = bmi(draft.weightKg, draft.heightCm)
-  const draftBand = draftBmi !== null && bmiInterpretable(ageYears) ? bmiBand(draftBmi) : null
+  const draftBand =
+    draftBmi !== null && bmiInterpretable(ageYears) ? bmiBand(draftBmi) : null
 
-  function record() {
+  const record = fm.handleSubmit(() => {
     const payload: Record<string, unknown> = {
       patientId,
       encounterId,
@@ -116,16 +116,18 @@ export function VitalsPanel({
         payload as Parameters<typeof recordVitals>[0]
       )
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(
-        draftBmi !== null ? `Recorded — BMI ${draftBmi}` : (result.message ?? "Recorded")
+        draftBmi !== null
+          ? `Recorded — BMI ${draftBmi}`
+          : (result.message ?? "Recorded")
       )
-      setDraft({})
+      fm.reset(EMPTY_DRAFT)
       router.refresh()
     })
-  }
+  })
 
   return (
     <div className="space-y-3">
@@ -145,8 +147,10 @@ export function VitalsPanel({
                       [field.key]: event.target.value,
                     }))
                   }
+                  aria-invalid={Boolean(fm.formState.errors[field.key])}
                   className={cn("h-8 tabular-nums", field.width)}
                 />
+                <FieldError control={fm.control} name={field.key} />
               </div>
             ))}
           </div>
@@ -165,8 +169,10 @@ export function VitalsPanel({
                       [field.key]: event.target.value,
                     }))
                   }
+                  aria-invalid={Boolean(fm.formState.errors[field.key])}
                   className={cn("h-8 tabular-nums", field.width)}
                 />
+                <FieldError control={fm.control} name={field.key} />
               </div>
             ))}
 
@@ -188,10 +194,14 @@ export function VitalsPanel({
                       <span
                         className={cn(
                           "ml-1.5 text-[10px]",
-                          draftBand.tone === "good" && "text-emerald-600 dark:text-emerald-400",
-                          draftBand.tone === "warn" && "text-amber-600 dark:text-amber-400",
-                          draftBand.tone === "caution" && "text-amber-600 dark:text-amber-400",
-                          draftBand.tone === "bad" && "text-rose-600 dark:text-rose-400"
+                          draftBand.tone === "good" &&
+                            "text-emerald-600 dark:text-emerald-400",
+                          draftBand.tone === "warn" &&
+                            "text-amber-600 dark:text-amber-400",
+                          draftBand.tone === "caution" &&
+                            "text-amber-600 dark:text-amber-400",
+                          draftBand.tone === "bad" &&
+                            "text-rose-600 dark:text-rose-400"
                         )}
                       >
                         {draftBand.label}
@@ -204,7 +214,7 @@ export function VitalsPanel({
 
             <Button
               size="sm"
-              disabled={isPending || Object.keys(draft).length === 0}
+              disabled={isPending || !hasAnyValue}
               onClick={record}
               className="ml-auto"
             >
@@ -213,8 +223,9 @@ export function VitalsPanel({
             </Button>
           </div>
           <p className="text-[10px] text-muted-foreground">
-            Weight and height drive the BMI and the growth trend. Height changes slowly — enter it
-            when it is measured, and the chart carries the last one forward.
+            Weight and height drive the BMI and the growth trend. Height changes
+            slowly — enter it when it is measured, and the chart carries the
+            last one forward.
           </p>
         </div>
       ) : null}
@@ -227,114 +238,70 @@ export function VitalsPanel({
         <>
           <VitalsQuickStats points={points} ageYears={ageYears} />
 
-          <div className="overflow-x-auto rounded-md border">
-            <table className="w-full text-xs">
-              <thead className="bg-muted/50 text-muted-foreground">
-                <tr>
-                  <th className="px-2 py-1.5 text-left font-medium">Time</th>
-                  <th className="px-2 py-1.5 text-right font-medium">Temp</th>
-                  <th className="px-2 py-1.5 text-right font-medium">Pulse</th>
-                  <th className="px-2 py-1.5 text-right font-medium">RR</th>
-                  <th className="px-2 py-1.5 text-right font-medium">BP</th>
-                  <th className="px-2 py-1.5 text-right font-medium">SpO₂</th>
-                  <th className="px-2 py-1.5 text-right font-medium">Wt</th>
-                  <th className="px-2 py-1.5 text-right font-medium">Ht</th>
-                  <th className="px-2 py-1.5 text-right font-medium">BMI</th>
-                  <th className="px-2 py-1.5 text-left font-medium">By</th>
-                </tr>
-              </thead>
-              <tbody>
-                {vitals.map((row) => {
-                  const point = points.find((entry) => entry.id === row.id)
-                  const temp =
-                    row.temperatureC === null ? null : Number(row.temperatureC)
-                  const band = point?.bmi !== null && point?.bmi !== undefined && bmiInterpretable(ageYears)
-                    ? bmiBand(point.bmi)
-                    : null
-                  return (
-                    <tr key={row.id} className="border-t">
-                      <td className="px-2 py-1.5 whitespace-nowrap tabular-nums">
-                        {formatDateTime(row.recordedAt)}
-                      </td>
-                      <td
-                        className={cn(
-                          "px-2 py-1.5 text-right tabular-nums",
-                          temp !== null &&
-                            isAbnormal("temperatureC", temp) &&
-                            "font-medium text-destructive"
-                        )}
-                      >
-                        {temp ?? "—"}
-                      </td>
-                      <td
-                        className={cn(
-                          "px-2 py-1.5 text-right tabular-nums",
-                          row.pulse !== null &&
-                            isAbnormal("pulse", row.pulse) &&
-                            "font-medium text-destructive"
-                        )}
-                      >
-                        {row.pulse ?? "—"}
-                      </td>
-                      <td
-                        className={cn(
-                          "px-2 py-1.5 text-right tabular-nums",
-                          row.respRate !== null &&
-                            isAbnormal("respRate", row.respRate) &&
-                            "font-medium text-destructive"
-                        )}
-                      >
-                        {row.respRate ?? "—"}
-                      </td>
-                      <td
-                        className={cn(
-                          "px-2 py-1.5 text-right tabular-nums",
-                          row.systolic !== null &&
-                            isAbnormal("systolic", row.systolic) &&
-                            "font-medium text-destructive"
-                        )}
-                      >
-                        {row.systolic !== null && row.diastolic !== null
-                          ? `${row.systolic}/${row.diastolic}`
-                          : "—"}
-                      </td>
-                      <td
-                        className={cn(
-                          "px-2 py-1.5 text-right tabular-nums",
-                          row.spo2 !== null &&
-                            isAbnormal("spo2", row.spo2) &&
-                            "font-medium text-destructive"
-                        )}
-                      >
-                        {row.spo2 ?? "—"}
-                      </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums">
-                        {point?.weightKg ?? "—"}
-                      </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums">
-                        {point?.heightCm ?? "—"}
-                      </td>
-                      <td
-                        className={cn(
-                          "px-2 py-1.5 text-right tabular-nums",
-                          band?.tone === "good" && "text-emerald-600 dark:text-emerald-400",
-                          (band?.tone === "warn" || band?.tone === "caution") &&
-                            "text-amber-600 dark:text-amber-400",
-                          band?.tone === "bad" && "text-rose-600 dark:text-rose-400"
-                        )}
-                        title={band ? band.label : undefined}
-                      >
-                        {point?.bmi ?? "—"}
-                      </td>
-                      <td className="px-2 py-1.5 text-muted-foreground">
-                        {row.recordedBy?.name ?? "—"}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataGrid
+            columns={[
+              { id: "time", header: "Time" },
+              { id: "temp", header: "Temp", align: "right" },
+              { id: "pulse", header: "Pulse", align: "right" },
+              { id: "rr", header: "RR", align: "right" },
+              { id: "bp", header: "BP", align: "right" },
+              { id: "spo", header: "SpO₂", align: "right" },
+              { id: "wt", header: "Wt", align: "right" },
+              { id: "ht", header: "Ht", align: "right" },
+              { id: "bmi", header: "BMI", align: "right" },
+              { id: "by", header: "By" },
+            ]}
+            rows={vitals.map((row) => {
+              const point = points.find((entry) => entry.id === row.id)
+              const temp =
+                row.temperatureC === null ? null : Number(row.temperatureC)
+              const band =
+                point?.bmi !== null &&
+                point?.bmi !== undefined &&
+                bmiInterpretable(ageYears)
+                  ? bmiBand(point.bmi)
+                  : null
+              return {
+                id: String(row.id),
+                className: "border-t",
+                cells: {
+                  time: <>{formatDateTime(row.recordedAt)}</>,
+                  temp: <>{temp ?? "—"}</>,
+                  pulse: <>{row.pulse ?? "—"}</>,
+                  rr: <>{row.respRate ?? "—"}</>,
+                  bp: (
+                    <>
+                      {row.systolic !== null && row.diastolic !== null
+                        ? `${row.systolic}/${row.diastolic}`
+                        : "—"}
+                    </>
+                  ),
+                  spo: <>{row.spo2 ?? "—"}</>,
+                  wt: <>{point?.weightKg ?? "—"}</>,
+                  ht: <>{point?.heightCm ?? "—"}</>,
+                  bmi: (
+                    <>
+                      {point?.bmi ?? "—"}
+                      {band ? (
+                        <span
+                          className={cn(
+                            "ml-1 text-[10px]",
+                            band.tone === "good" && "text-emerald-600 dark:text-emerald-400",
+                            (band.tone === "warn" || band.tone === "caution") &&
+                              "text-amber-600 dark:text-amber-400",
+                            band.tone === "bad" && "text-rose-600 dark:text-rose-400"
+                          )}
+                        >
+                          {band.label}
+                        </span>
+                      ) : null}
+                    </>
+                  ),
+                  by: <>{row.recordedBy?.name ?? "—"}</>,
+                },
+              }
+            })}
+          />
 
           <VitalsTrend points={points} ageYears={ageYears} />
         </>

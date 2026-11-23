@@ -64,7 +64,7 @@ async function main() {
     throw new Error("No organisation found — run `npx prisma db seed` first.")
 
   const actor = await prisma.user.findFirst({
-    where: { email: "admin@meridian.health" },
+    where: { email: "admin@digitalfueled.com" },
     include: { roles: { include: { role: true } } },
   })
   if (!actor)
@@ -247,6 +247,8 @@ async function main() {
         windows,
         exceptions,
         bookings: rows.map((row) => ({ startMinute: slotOf(row), count: 1 })),
+        defaultSlotMinutes: doctor.slotMinutes,
+        defaultMaxPatients: doctor.maxPatientsPerSlot,
       })
       const grid = new Set(slots.map((slot) => slot.startMinute))
 

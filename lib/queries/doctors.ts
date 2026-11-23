@@ -2,16 +2,23 @@ import { prisma } from "@/lib/prisma"
 import type { SessionContext } from "@/lib/auth/session"
 import { dateOnlyUtc, todayISO } from "@/lib/time/zone"
 
-export async function listDoctors(context: SessionContext) {
+export async function listDoctors(
+  context: SessionContext,
+  options: { includeInactive?: boolean } = {}
+) {
   const timezone = context.organization?.timezone ?? "Asia/Kolkata"
   const today = dateOnlyUtc(todayISO(timezone))
 
   const doctors = await prisma.doctorProfile.findMany({
     where: {
-      isActive: true,
+      ...(options.includeInactive ? {} : { isActive: true }),
       ...(context.facilityId ? { facilityId: context.facilityId } : {}),
     },
-    orderBy: [{ department: { name: "asc" } }, { user: { name: "asc" } }],
+    orderBy: [
+      { isActive: "desc" },
+      { department: { name: "asc" } },
+      { user: { name: "asc" } },
+    ],
     include: {
       user: {
         select: {

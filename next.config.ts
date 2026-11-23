@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
   // project has ~2 GB of RAM: Turbopack and the in-build type-checker cannot
   // hold the program at the same time, so the build does not repeat them.
   typescript: { ignoreBuildErrors: true },
+  // The floating dev badge overlaps the sidebar footer during demos.
+  devIndicators: false,
 }
 
 export default nextConfig

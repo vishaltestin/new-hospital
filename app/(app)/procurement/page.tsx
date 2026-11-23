@@ -14,14 +14,6 @@ import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import {
   OrderActions,
   PurchaseOrderDialog,
   ReceiveDialog,
@@ -51,6 +43,7 @@ import {
   listStoreLocations,
 } from "@/lib/queries/inventory"
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/format"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Procurement" }
 export const dynamic = "force-dynamic"
@@ -60,35 +53,51 @@ export default async function ProcurementPage({
 }: {
   searchParams: Promise<{ status?: string }>
 }) {
-  const context = await requirePermission("procurement:read", { nextPath: "/procurement" })
+  const context = await requirePermission("procurement:read", {
+    nextPath: "/procurement",
+  })
   const params = await searchParams
 
-  const [summary, requisitions, orders, receipts, vendors, vendorOptions, items, locations, reorder, departments] =
-    await Promise.all([
-      getProcurementSummary(context),
-      listRequisitions(context, { status: params.status === "all" ? undefined : undefined }),
-      listPurchaseOrders(context),
-      listGoodsReceipts(context),
-      listVendors(context),
-      listVendorOptions(context),
-      listItemOptions(context),
-      listStoreLocations(context),
-      getReorderQueue(context),
-      listFacilityDepartments(context),
-    ])
+  const [
+    summary,
+    requisitions,
+    orders,
+    receipts,
+    vendors,
+    vendorOptions,
+    items,
+    locations,
+    reorder,
+    departments,
+  ] = await Promise.all([
+    getProcurementSummary(context),
+    listRequisitions(context, {
+      status: params.status === "all" ? undefined : undefined,
+    }),
+    listPurchaseOrders(context),
+    listGoodsReceipts(context),
+    listVendors(context),
+    listVendorOptions(context),
+    listItemOptions(context),
+    listStoreLocations(context),
+    getReorderQueue(context),
+    listFacilityDepartments(context),
+  ])
 
   const canRequest = context.can("procurement:request")
   const canApprove = context.can("procurement:approve")
   const canReceive = context.can("procurement:receive")
 
   const pendingRequisitions = requisitions.filter(
-    (requisition) => requisition.status === "SUBMITTED" || requisition.status === "DRAFT"
+    (requisition) =>
+      requisition.status === "SUBMITTED" || requisition.status === "DRAFT"
   )
   const approvedRequisitions = requisitions.filter(
     (requisition) => requisition.status === "APPROVED" && !requisition.order
   )
   const openOrders = orders.filter(
-    (order) => order.status === "APPROVED" || order.status === "PARTIALLY_RECEIVED"
+    (order) =>
+      order.status === "APPROVED" || order.status === "PARTIALLY_RECEIVED"
   )
 
   const storeOptions = locations.map((location) => ({
@@ -102,7 +111,10 @@ export default async function ProcurementPage({
         title="Procurement"
         description="Requisitions go up for approval, become a priced order, and only become stock when the goods are accepted."
         icon={ShoppingCart}
-        breadcrumb={[{ label: "Dashboard", href: "/dashboard" }, { label: "Procurement" }]}
+        breadcrumb={[
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Procurement" },
+        ]}
         actions={
           <>
             {canRequest ? <VendorDialog /> : null}
@@ -155,55 +167,63 @@ export default async function ProcurementPage({
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <CardTitle className="text-sm">Requisitions</CardTitle>
-          <span className="text-muted-foreground text-[11px]">
-            {pendingRequisitions.length} pending · {approvedRequisitions.length} ready to order
+          <span className="text-[11px] text-muted-foreground">
+            {pendingRequisitions.length} pending · {approvedRequisitions.length}{" "}
+            ready to order
           </span>
         </CardHeader>
         <CardContent className="p-0">
           {requisitions.length === 0 ? (
-            <p className="text-muted-foreground p-6 text-center text-sm">
+            <p className="p-6 text-center text-sm text-muted-foreground">
               No requisitions yet. Raise one from the reorder queue.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Requisition</TableHead>
-                  <TableHead>Raised by</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Lines</TableHead>
-                  <TableHead className="text-right">Estimate</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {requisitions.slice(0, 12).map((requisition) => {
-                  const estimate = requisition.lines.reduce(
-                    (sum, line) => sum + line.quantity * Number(line.estimatedCost),
-                    0
-                  )
-                  return (
-                    <TableRow key={requisition.id}>
-                      <TableCell>
-                        <p className="font-mono text-xs">{requisition.requisitionNo}</p>
-                        <p className="text-muted-foreground text-[11px]">
+            <DataGrid
+              bare
+              columns={[
+                { id: "requisition", header: "Requisition" },
+                { id: "raised_by", header: "Raised by" },
+                { id: "status", header: "Status" },
+                { id: "lines", header: "Lines", wrap: true },
+                { id: "estimate", header: "Estimate", align: "right" },
+                { id: "action", header: "Action", align: "right" },
+              ]}
+              rows={requisitions.slice(0, 12).map((requisition) => {
+                const estimate = requisition.lines.reduce(
+                  (sum, line) =>
+                    sum + line.quantity * Number(line.estimatedCost),
+                  0
+                )
+                return {
+                  id: String(requisition.id),
+                  cells: {
+                    requisition: (
+                      <>
+                        <p className="font-mono text-xs">
+                          {requisition.requisitionNo}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
                           {requisition.department?.name ?? "Central"} ·{" "}
                           {formatDate(requisition.createdAt)}
-                          {requisition.neededBy ? ` · needed by ${formatDate(requisition.neededBy)}` : ""}
+                          {requisition.neededBy
+                            ? ` · needed by ${formatDate(requisition.neededBy)}`
+                            : ""}
                         </p>
                         {requisition.rejectionNote ? (
-                          <p className="text-destructive text-[11px]">
+                          <p className="text-[11px] text-destructive">
                             {requisition.rejectionNote}
                           </p>
                         ) : null}
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        {requisition.requestedBy?.name ?? "—"}
-                      </TableCell>
-                      <TableCell>
+                      </>
+                    ),
+                    raised_by: <>{requisition.requestedBy?.name ?? "—"}</>,
+                    status: (
+                      <>
                         <RequisitionStatusBadge value={requisition.status} />
-                      </TableCell>
-                      <TableCell className="max-w-64 text-[11px]">
+                      </>
+                    ),
+                    lines: (
+                      <>
                         {requisition.lines
                           .slice(0, 3)
                           .map((line) => `${line.item.name} ×${line.quantity}`)
@@ -211,19 +231,22 @@ export default async function ProcurementPage({
                         {requisition.lines.length > 3
                           ? ` +${requisition.lines.length - 3} more`
                           : ""}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCurrency(estimate)}
-                      </TableCell>
-                      <TableCell className="text-right">
+                      </>
+                    ),
+                    estimate: <>{formatCurrency(estimate)}</>,
+                    action: (
+                      <>
                         {canApprove &&
-                        (requisition.status === "SUBMITTED" || requisition.status === "DRAFT") ? (
+                        (requisition.status === "SUBMITTED" ||
+                          requisition.status === "DRAFT") ? (
                           <RequisitionDecision
                             requisitionId={requisition.id}
                             requisitionNo={requisition.requisitionNo}
                           />
                         ) : null}
-                        {canRequest && requisition.status === "APPROVED" && !requisition.order ? (
+                        {canRequest &&
+                        requisition.status === "APPROVED" &&
+                        !requisition.order ? (
                           <PurchaseOrderDialog
                             items={items}
                             vendors={vendorOptions}
@@ -244,16 +267,16 @@ export default async function ProcurementPage({
                           />
                         ) : null}
                         {requisition.order ? (
-                          <span className="text-muted-foreground font-mono text-[11px]">
+                          <span className="font-mono text-[11px] text-muted-foreground">
                             {requisition.order.orderNo}
                           </span>
                         ) : null}
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+                      </>
+                    ),
+                  },
+                }
+              })}
+            />
           )}
         </CardContent>
       </Card>
@@ -275,44 +298,53 @@ export default async function ProcurementPage({
         </CardHeader>
         <CardContent className="p-0">
           {orders.length === 0 ? (
-            <p className="text-muted-foreground p-6 text-center text-sm">No orders raised yet.</p>
+            <p className="p-6 text-center text-sm text-muted-foreground">
+              No orders raised yet.
+            </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Order</TableHead>
-                  <TableHead>Vendor</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead className="text-right">Received</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {orders.slice(0, 15).map((order) => (
-                  <TableRow key={order.id}>
-                    <TableCell>
+            <DataGrid
+              bare
+              columns={[
+                { id: "order", header: "Order" },
+                { id: "vendor", header: "Vendor" },
+                { id: "status", header: "Status" },
+                { id: "total", header: "Total", align: "right" },
+                { id: "received", header: "Received", align: "right" },
+                { id: "action", header: "Action", align: "right" },
+              ]}
+              rows={orders.slice(0, 15).map((order) => ({
+                id: String(order.id),
+                cells: {
+                  order: (
+                    <>
                       <p className="font-mono text-xs">{order.orderNo}</p>
-                      <p className="text-muted-foreground text-[11px]">
+                      <p className="text-[11px] text-muted-foreground">
                         {formatDate(order.createdAt)}
-                        {order.expectedAt ? ` · due ${formatDate(order.expectedAt)}` : ""}
-                        {order.requisition ? ` · ${order.requisition.requisitionNo}` : ""}
+                        {order.expectedAt
+                          ? ` · due ${formatDate(order.expectedAt)}`
+                          : ""}
+                        {order.requisition
+                          ? ` · ${order.requisition.requisitionNo}`
+                          : ""}
                       </p>
-                    </TableCell>
-                    <TableCell className="text-xs">{order.vendor.name}</TableCell>
-                    <TableCell>
+                    </>
+                  ),
+                  vendor: <>{order.vendor.name}</>,
+                  status: (
+                    <>
                       <PurchaseOrderStatusBadge value={order.status} />
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCurrency(order.totals.total)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCurrency(order.receivedValue)}
-                    </TableCell>
-                    <TableCell className="text-right">
+                    </>
+                  ),
+                  total: <>{formatCurrency(order.totals.total)}</>,
+                  received: <>{formatCurrency(order.receivedValue)}</>,
+                  action: (
+                    <>
                       <div className="flex flex-wrap items-center justify-end gap-1">
                         {canApprove && order.status !== "RECEIVED" ? (
-                          <OrderActions orderId={order.id} status={order.status} />
+                          <OrderActions
+                            orderId={order.id}
+                            status={order.status}
+                          />
                         ) : null}
                         {canReceive &&
                         order.status !== "RECEIVED" &&
@@ -329,7 +361,10 @@ export default async function ProcurementPage({
                               lines: order.lines.map((line) => ({
                                 itemId: line.item.id,
                                 name: line.item.name,
-                                outstanding: Math.max(0, line.quantity - line.receivedQty),
+                                outstanding: Math.max(
+                                  0,
+                                  line.quantity - line.receivedQty
+                                ),
                                 unitPrice: Number(line.unitPrice),
                                 taxRate: Number(line.taxRate),
                               })),
@@ -338,11 +373,11 @@ export default async function ProcurementPage({
                           />
                         ) : null}
                       </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                    </>
+                  ),
+                },
+              }))}
+            />
           )}
         </CardContent>
       </Card>
@@ -351,13 +386,13 @@ export default async function ProcurementPage({
         <Card>
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <CardTitle className="text-sm">Goods receipts</CardTitle>
-            <span className="text-muted-foreground text-[11px]">
+            <span className="text-[11px] text-muted-foreground">
               {openOrders.length} order(s) still open
             </span>
           </CardHeader>
           <CardContent className="p-0">
             {receipts.length === 0 ? (
-              <p className="text-muted-foreground p-6 text-center text-sm">
+              <p className="p-6 text-center text-sm text-muted-foreground">
                 No deliveries have been accepted yet.
               </p>
             ) : (
@@ -377,11 +412,13 @@ export default async function ProcurementPage({
                         ) : null}
                       </div>
                     </div>
-                    <p className="text-muted-foreground text-[11px]">
+                    <p className="text-[11px] text-muted-foreground">
                       {receipt.vendor.name}
-                      {receipt.order ? ` · ${receipt.order.orderNo}` : " · direct"}
-                      {receipt.invoiceNo ? ` · bill ${receipt.invoiceNo}` : ""} ·{" "}
-                      {formatCurrency(Number(receipt.invoiceAmount))} ·{" "}
+                      {receipt.order
+                        ? ` · ${receipt.order.orderNo}`
+                        : " · direct"}
+                      {receipt.invoiceNo ? ` · bill ${receipt.invoiceNo}` : ""}{" "}
+                      · {formatCurrency(Number(receipt.invoiceAmount))} ·{" "}
                       {formatDateTime(receipt.receivedAt)}
                     </p>
                   </div>
@@ -398,16 +435,21 @@ export default async function ProcurementPage({
           <CardContent className="p-0">
             <div className="divide-y">
               {vendors.slice(0, 8).map((vendor) => (
-                <div key={vendor.id} className="flex items-center justify-between px-4 py-2">
+                <div
+                  key={vendor.id}
+                  className="flex items-center justify-between px-4 py-2"
+                >
                   <div>
                     <p className="text-sm">{vendor.name}</p>
-                    <p className="text-muted-foreground text-[11px]">
+                    <p className="text-[11px] text-muted-foreground">
                       {vendor.code} · {vendor.paymentTermDays} days credit ·{" "}
                       {vendor._count.purchaseOrders} order(s)
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px]">{vendor.isActive ? "" : "inactive"}</span>
+                    <span className="text-[11px]">
+                      {vendor.isActive ? "" : "inactive"}
+                    </span>
                     {canRequest ? (
                       <VendorDialog
                         vendor={{
@@ -433,7 +475,7 @@ export default async function ProcurementPage({
                 </div>
               ))}
               {vendors.length === 0 ? (
-                <p className="text-muted-foreground p-6 text-center text-sm">
+                <p className="p-6 text-center text-sm text-muted-foreground">
                   No vendors on file. Add one before raising an order.
                 </p>
               ) : null}

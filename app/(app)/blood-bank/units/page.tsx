@@ -23,6 +23,7 @@ import { listBloodUnits, listDonors } from "@/lib/queries/bloodbank"
 import { formatRelative } from "@/lib/format"
 import { BLOOD_COMPONENT_LABELS } from "@/lib/validation/pharmacy"
 import { cn } from "@/lib/utils"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Blood units & donors" }
 export const dynamic = "force-dynamic"
@@ -39,13 +40,12 @@ export default async function BloodUnitsPage({
 }: {
   searchParams: Promise<{ filter?: string }>
 }) {
-  const context = await requirePermission("bloodbank:read", { nextPath: "/blood-bank/units" })
+  const context = await requirePermission("bloodbank:read", {
+    nextPath: "/blood-bank/units",
+  })
   const params = await searchParams
-  const filter = (FILTERS.find((item) => item.key === params.filter)?.key ?? "available") as
-    | "available"
-    | "reserved"
-    | "discarded"
-    | "all"
+  const filter = (FILTERS.find((item) => item.key === params.filter)?.key ??
+    "available") as "available" | "reserved" | "discarded" | "all"
 
   const [units, donors] = await Promise.all([
     listBloodUnits(context, { status: filter }),
@@ -97,123 +97,135 @@ export default async function BloodUnitsPage({
             size="xs"
             variant={item.key === filter ? "default" : "outline"}
           >
-            <Link href={`/blood-bank/units?filter=${item.key}`}>{item.label}</Link>
+            <Link href={`/blood-bank/units?filter=${item.key}`}>
+              {item.label}
+            </Link>
           </Button>
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-xs">
-          <thead className="bg-muted/50 text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2 text-left font-medium">Unit</th>
-              <th className="px-3 py-2 text-left font-medium">Group</th>
-              <th className="px-3 py-2 text-left font-medium">Component</th>
-              <th className="px-3 py-2 text-left font-medium">Serology</th>
-              <th className="px-3 py-2 text-left font-medium">Expiry</th>
-              <th className="px-3 py-2 text-left font-medium">Donor</th>
-              <th className="px-3 py-2 text-left font-medium">Status</th>
-              <th className="px-3 py-2 text-right font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {units.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="text-muted-foreground px-3 py-10 text-center">
-                  No units in this view.
-                </td>
-              </tr>
-            ) : (
-              units.map((unit) => {
-                const reactive = unit.reactive
-                const allNegative = unit.screened && !unit.reactive
-                return (
-                  <tr key={unit.id} className="hover:bg-muted/40">
-                    <td className="px-3 py-2">
-                      <span className="font-mono text-[11px]">{unit.unitNo}</span>
-                      <p className="text-muted-foreground text-[10px]">
-                        {unit.volumeMl} ml · {unit.storageLocation ?? "—"}
-                      </p>
-                    </td>
-                    <td className="px-3 py-2">
-                      <BloodGroupTag group={unit.bloodGroup} />
-                    </td>
-                    <td className="px-3 py-2">
-                      {BLOOD_COMPONENT_LABELS[
-                        unit.component as keyof typeof BLOOD_COMPONENT_LABELS
-                      ] ?? unit.component}
-                    </td>
-                    <td className="px-3 py-2">
-                      {reactive ? (
-                        <Badge variant="destructive" className="text-[10px]">
-                          reactive
-                        </Badge>
-                      ) : allNegative ? (
-                        <Badge variant="secondary" className="text-[10px]">
-                          negative
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-[10px]">
-                          pending
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      <span className="flex items-center gap-1.5">
-                        {unit.expiresAt.toISOString().slice(0, 10)}
-                        <ExpiryBadge
-                          bucket={unit.bucket}
-                          days={daysUntil(unit.expiresAt, now)}
-                        />
+      <DataGrid
+        columns={[
+          { id: "unit", header: "Unit" },
+          { id: "group", header: "Group" },
+          { id: "component", header: "Component" },
+          { id: "serology", header: "Serology" },
+          { id: "expiry", header: "Expiry" },
+          { id: "donor", header: "Donor" },
+          { id: "status", header: "Status" },
+          { id: "actions", header: "Actions", align: "right" },
+        ]}
+        rows={units.map((unit) => {
+          const reactive = unit.reactive
+          const allNegative = unit.screened && !unit.reactive
+          return {
+            id: String(unit.id),
+            className: "hover:bg-muted/40",
+            cells: {
+              unit: (
+                <>
+                  <span className="font-mono text-[11px]">{unit.unitNo}</span>
+                  <p className="text-[10px] text-muted-foreground">
+                    {unit.volumeMl} ml · {unit.storageLocation ?? "—"}
+                  </p>
+                </>
+              ),
+              group: (
+                <>
+                  <BloodGroupTag group={unit.bloodGroup} />
+                </>
+              ),
+              component: (
+                <>
+                  {BLOOD_COMPONENT_LABELS[
+                    unit.component as keyof typeof BLOOD_COMPONENT_LABELS
+                  ] ?? unit.component}
+                </>
+              ),
+              serology: (
+                <>
+                  {reactive ? (
+                    <Badge variant="destructive" className="text-[10px]">
+                      reactive
+                    </Badge>
+                  ) : allNegative ? (
+                    <Badge variant="secondary" className="text-[10px]">
+                      negative
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-[10px]">
+                      pending
+                    </Badge>
+                  )}
+                </>
+              ),
+              expiry: (
+                <>
+                  <span className="flex items-center gap-1.5">
+                    {unit.expiresAt.toISOString().slice(0, 10)}
+                    <ExpiryBadge
+                      bucket={unit.bucket}
+                      days={daysUntil(unit.expiresAt, now)}
+                    />
+                  </span>
+                </>
+              ),
+              donor: (
+                <>
+                  {unit.donor ? (
+                    <span>
+                      {unit.donor.name}
+                      <span className="block font-mono text-[10px] text-muted-foreground">
+                        {unit.donor.donorNo}
                       </span>
-                    </td>
-                    <td className="px-3 py-2">
-                      {unit.donor ? (
-                        <span>
-                          {unit.donor.name}
-                          <span className="text-muted-foreground block font-mono text-[10px]">
-                            {unit.donor.donorNo}
-                          </span>
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground">walk-in</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      <BloodUnitStatusBadge status={unit.status} />
-                    </td>
-                    <td className="px-3 py-2">
-                      <div
-                        className={cn(
-                          "flex justify-end gap-1",
-                          !canUnit && "opacity-50 pointer-events-none"
-                        )}
-                      >
-                        {canUnit && unit.status !== "DISCARDED" && unit.status !== "TRANSFUSED" ? (
-                          <>
-                            <ScreenUnitDialog
-                              unitId={unit.id}
-                              unitNo={unit.unitNo}
-                              current={{
-                                hiv: unit.hiv,
-                                hbv: unit.hbv,
-                                hcv: unit.hcv,
-                                vdrl: unit.vdrl,
-                                malaria: unit.malaria,
-                              }}
-                            />
-                            <DiscardUnitButton unitId={unit.id} unitNo={unit.unitNo} />
-                          </>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">walk-in</span>
+                  )}
+                </>
+              ),
+              status: (
+                <>
+                  <BloodUnitStatusBadge status={unit.status} />
+                </>
+              ),
+              actions: (
+                <>
+                  <div
+                    className={cn(
+                      "flex justify-end gap-1",
+                      !canUnit && "pointer-events-none opacity-50"
+                    )}
+                  >
+                    {canUnit &&
+                    unit.status !== "DISCARDED" &&
+                    unit.status !== "TRANSFUSED" ? (
+                      <>
+                        <ScreenUnitDialog
+                          unitId={unit.id}
+                          unitNo={unit.unitNo}
+                          current={{
+                            hiv: unit.hiv,
+                            hbv: unit.hbv,
+                            hcv: unit.hcv,
+                            vdrl: unit.vdrl,
+                            malaria: unit.malaria,
+                          }}
+                        />
+                        <DiscardUnitButton
+                          unitId={unit.id}
+                          unitNo={unit.unitNo}
+                        />
+                      </>
+                    ) : null}
+                  </div>
+                </>
+              ),
+            },
+          }
+        })}
+        emptyState="No units in this view."
+      />
 
       <Card>
         <CardHeader className="pb-2">
@@ -224,10 +236,15 @@ export default async function BloodUnitsPage({
         <CardContent>
           <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
             {donors.length === 0 ? (
-              <p className="text-muted-foreground text-xs">No donors registered yet.</p>
+              <p className="text-xs text-muted-foreground">
+                No donors registered yet.
+              </p>
             ) : (
               donors.map((donor) => (
-                <div key={donor.id} className="rounded-md border px-2 py-1.5 text-xs">
+                <div
+                  key={donor.id}
+                  className="rounded-md border px-2 py-1.5 text-xs"
+                >
                   <div className="flex items-center gap-1.5">
                     <span className="font-medium">{donor.name}</span>
                     <BloodGroupTag group={donor.bloodGroup} />
@@ -235,9 +252,10 @@ export default async function BloodUnitsPage({
                       {donor.donorType.toLowerCase()}
                     </Badge>
                   </div>
-                  <p className="text-muted-foreground mt-0.5 text-[10px]">
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">
                     <span className="font-mono">{donor.donorNo}</span> ·{" "}
-                    {donor._count.units} unit(s) · {formatRelative(donor.createdAt)}
+                    {donor._count.units} unit(s) ·{" "}
+                    {formatRelative(donor.createdAt)}
                   </p>
                 </div>
               ))
@@ -246,9 +264,10 @@ export default async function BloodUnitsPage({
         </CardContent>
       </Card>
 
-      <p className="text-muted-foreground text-[11px]">
-        A unit can only be crossmatched once HIV, HBsAg, anti-HCV, VDRL and malaria are all
-        non-reactive. A reactive result quarantines the unit automatically.
+      <p className="text-[11px] text-muted-foreground">
+        A unit can only be crossmatched once HIV, HBsAg, anti-HCV, VDRL and
+        malaria are all non-reactive. A reactive result quarantines the unit
+        automatically.
       </p>
     </div>
   )

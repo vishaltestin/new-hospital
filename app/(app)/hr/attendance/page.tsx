@@ -6,20 +6,18 @@ import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { MarkAttendanceDialog } from "@/components/hr/hr-forms"
+import { BulkAttendanceDialog } from "@/components/hr/bulk-attendance-dialog"
 import { AttendanceBadge } from "@/components/hr/status-badges"
 import { requirePermission } from "@/lib/rbac/guard"
-import { getAttendanceDay, getAttendanceMonth, listShifts } from "@/lib/queries/hr"
+import {
+  getAttendanceDay,
+  getAttendanceMonth,
+  listShifts,
+} from "@/lib/queries/hr"
 import { formatMinutes } from "@/lib/time/zone"
 import { todayISO } from "@/lib/time/zone"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Attendance" }
 export const dynamic = "force-dynamic"
@@ -29,10 +27,13 @@ export default async function AttendancePage({
 }: {
   searchParams: Promise<{ date?: string; period?: string }>
 }) {
-  const context = await requirePermission("hr:read", { nextPath: "/hr/attendance" })
+  const context = await requirePermission("hr:read", {
+    nextPath: "/hr/attendance",
+  })
   const params = await searchParams
 
-  const date = params.date ?? todayISO(context.organization?.timezone ?? "Asia/Kolkata")
+  const date =
+    params.date ?? todayISO(context.organization?.timezone ?? "Asia/Kolkata")
   const period = params.period ?? date.slice(0, 7)
 
   const [day, month, shifts] = await Promise.all([
@@ -62,12 +63,32 @@ export default async function AttendancePage({
           { label: "Attendance" },
         ]}
         actions={
+          <div className="flex flex-wrap items-end gap-2">
           <form action="/hr/attendance" className="flex items-end gap-2">
-            <Input type="date" name="date" defaultValue={date} className="h-8 w-40" />
+            <Input
+              type="date"
+              name="date"
+              defaultValue={date}
+              className="h-8 w-40"
+            />
             <Button type="submit" size="sm" variant="outline">
               Show day
             </Button>
           </form>
+          {canManage ? (
+            <BulkAttendanceDialog
+              date={date}
+              people={day.rows
+                .filter((row) => !row.record)
+                .map((row) => ({
+                  employeeId: row.employee.id,
+                  label: row.employee.user?.name ?? row.employee.code,
+                  detail: row.employee.code,
+                  shiftId: row.employee.defaultShiftId ?? null,
+                }))}
+            />
+          ) : null}
+          </div>
         }
       />
 
@@ -103,82 +124,109 @@ export default async function AttendancePage({
           <CardTitle className="text-base">Day sheet — {date}</CardTitle>
         </CardHeader>
         <CardContent className="px-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Staff</TableHead>
-                <TableHead>Shift</TableHead>
-                <TableHead>In</TableHead>
-                <TableHead>Out</TableHead>
-                <TableHead className="text-right">Worked</TableHead>
-                <TableHead className="text-right">OT</TableHead>
-                <TableHead className="text-right">Late</TableHead>
-                <TableHead>Status</TableHead>
-                {canManage ? <TableHead /> : null}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {day.rows.map((row) => (
-                <TableRow key={row.employee.id}>
-                  <TableCell>
+          <DataGrid
+            bare
+            columns={[
+              { id: "staff", header: "Staff" },
+              { id: "shift", header: "Shift" },
+              { id: "in", header: "In" },
+              { id: "out", header: "Out" },
+              { id: "worked", header: "Worked", align: "right" },
+              { id: "ot", header: "OT", align: "right" },
+              { id: "late", header: "Late", align: "right" },
+              { id: "status", header: "Status" },
+              { id: "actions", header: "", align: "right", sortable: false },
+            ]}
+            rows={day.rows.map((row) => ({
+              id: String(row.employee.id),
+              cells: {
+                staff: (
+                  <>
                     <p className="text-sm font-medium">
                       {row.employee.user?.name ?? row.employee.designation}
                     </p>
-                    <p className="font-mono text-xs text-muted-foreground">{row.employee.code}</p>
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {shiftOptions.find((shift) => shift.id === row.employee.defaultShiftId)?.label ??
-                      "—"}
-                  </TableCell>
-                  <TableCell className="text-sm">
+                    <p className="font-mono text-xs text-muted-foreground">
+                      {row.employee.code}
+                    </p>
+                  </>
+                ),
+                shift: (
+                  <>
+                    {shiftOptions.find(
+                      (shift) => shift.id === row.employee.defaultShiftId
+                    )?.label ?? "—"}
+                  </>
+                ),
+                in: (
+                  <>
                     {row.record?.checkInAt
                       ? row.record.checkInAt.toLocaleTimeString("en-IN", {
                           hour: "2-digit",
                           minute: "2-digit",
-                          timeZone: context.organization?.timezone ?? "Asia/Kolkata",
+                          timeZone:
+                            context.organization?.timezone ?? "Asia/Kolkata",
                         })
                       : "—"}
-                  </TableCell>
-                  <TableCell className="text-sm">
+                  </>
+                ),
+                out: (
+                  <>
                     {row.record?.checkOutAt
                       ? row.record.checkOutAt.toLocaleTimeString("en-IN", {
                           hour: "2-digit",
                           minute: "2-digit",
-                          timeZone: context.organization?.timezone ?? "Asia/Kolkata",
+                          timeZone:
+                            context.organization?.timezone ?? "Asia/Kolkata",
                         })
                       : "—"}
-                  </TableCell>
-                  <TableCell className="text-right text-sm">
-                    {row.record ? `${Math.round(row.record.workedMinutes / 6) / 10} h` : "—"}
-                  </TableCell>
-                  <TableCell className="text-right text-sm">
-                    {row.record?.overtimeMinutes ? `${row.record.overtimeMinutes} m` : "—"}
-                  </TableCell>
-                  <TableCell className="text-right text-sm">
-                    {row.record?.lateMinutes ? `${row.record.lateMinutes} m` : "—"}
-                  </TableCell>
-                  <TableCell>
+                  </>
+                ),
+                worked: (
+                  <>
+                    {row.record
+                      ? `${Math.round(row.record.workedMinutes / 6) / 10} h`
+                      : "—"}
+                  </>
+                ),
+                ot: (
+                  <>
+                    {row.record?.overtimeMinutes
+                      ? `${row.record.overtimeMinutes} m`
+                      : "—"}
+                  </>
+                ),
+                late: (
+                  <>
+                    {row.record?.lateMinutes
+                      ? `${row.record.lateMinutes} m`
+                      : "—"}
+                  </>
+                ),
+                status: (
+                  <>
                     <AttendanceBadge status={row.record?.status} />
-                  </TableCell>
-                  {canManage ? (
-                    <TableCell className="text-right">
-                      <MarkAttendanceDialog
-                        employeeId={row.employee.id}
-                        employeeLabel={row.employee.user?.name ?? row.employee.code}
-                        date={date}
-                        shifts={shiftOptions}
-                        trigger={
-                          <Button size="xs" variant="outline">
-                            Mark
-                          </Button>
-                        }
-                      />
-                    </TableCell>
-                  ) : null}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                  </>
+                ),
+                actions: (
+                  <>
+                    <MarkAttendanceDialog
+                      employeeId={row.employee.id}
+                      employeeLabel={
+                        row.employee.user?.name ?? row.employee.code
+                      }
+                      date={date}
+                      shifts={shiftOptions}
+                      trigger={
+                        <Button size="xs" variant="outline">
+                          Mark
+                        </Button>
+                      }
+                    />
+                  </>
+                ),
+              },
+            }))}
+          />
         </CardContent>
       </Card>
 
@@ -186,60 +234,56 @@ export default async function AttendancePage({
         <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
           <CardTitle className="text-base">Month to date — {period}</CardTitle>
           <form action="/hr/attendance" className="flex items-end gap-2">
-            <Input type="month" name="period" defaultValue={period} className="h-8 w-40" />
+            <Input
+              type="month"
+              name="period"
+              defaultValue={period}
+              className="h-8 w-40"
+            />
             <Button type="submit" size="sm" variant="outline">
               Show month
             </Button>
           </form>
         </CardHeader>
         <CardContent className="px-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Staff</TableHead>
-                <TableHead>Department</TableHead>
-                <TableHead className="text-right">Marked</TableHead>
-                <TableHead className="text-right">Present</TableHead>
-                <TableHead className="text-right">Leave</TableHead>
-                <TableHead className="text-right">Absent</TableHead>
-                <TableHead className="text-right">LOP</TableHead>
-                <TableHead className="text-right">OT</TableHead>
-                <TableHead className="text-right">Attendance</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {month.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">
-                    Nothing marked in {period} yet.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                month.map((row) => (
-                  <TableRow key={row.employee.id}>
-                    <TableCell>
-                      <p className="text-sm font-medium">
-                        {row.employee.user?.name ?? row.employee.designation}
-                      </p>
-                      <p className="font-mono text-xs text-muted-foreground">{row.employee.code}</p>
-                    </TableCell>
-                    <TableCell className="text-sm">{row.employee.department?.name ?? "—"}</TableCell>
-                    <TableCell className="text-right text-sm">{row.summary.marked}</TableCell>
-                    <TableCell className="text-right text-sm">
-                      {row.summary.presentDays}
-                    </TableCell>
-                    <TableCell className="text-right text-sm">{row.summary.leaveDays}</TableCell>
-                    <TableCell className="text-right text-sm">{row.summary.absentDays}</TableCell>
-                    <TableCell className="text-right text-sm">{row.summary.lopDays}</TableCell>
-                    <TableCell className="text-right text-sm">
-                      {Math.round(row.summary.overtimeMinutes / 6) / 10} h
-                    </TableCell>
-                    <TableCell className="text-right text-sm">{row.summary.attendanceRate}%</TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+          <DataGrid
+            bare
+            columns={[
+              { id: "staff", header: "Staff" },
+              { id: "department", header: "Department" },
+              { id: "marked", header: "Marked", align: "right" },
+              { id: "present", header: "Present", align: "right" },
+              { id: "leave", header: "Leave", align: "right" },
+              { id: "absent", header: "Absent", align: "right" },
+              { id: "lop", header: "LOP", align: "right" },
+              { id: "ot", header: "OT", align: "right" },
+              { id: "attendance", header: "Attendance", align: "right" },
+            ]}
+            rows={month.map((row) => ({
+              id: String(row.employee.id),
+              cells: {
+                staff: (
+                  <>
+                    <p className="text-sm font-medium">
+                      {row.employee.user?.name ?? row.employee.designation}
+                    </p>
+                    <p className="font-mono text-xs text-muted-foreground">
+                      {row.employee.code}
+                    </p>
+                  </>
+                ),
+                department: <>{row.employee.department?.name ?? "—"}</>,
+                marked: <>{row.summary.marked}</>,
+                present: <>{row.summary.presentDays}</>,
+                leave: <>{row.summary.leaveDays}</>,
+                absent: <>{row.summary.absentDays}</>,
+                lop: <>{row.summary.lopDays}</>,
+                ot: <>{Math.round(row.summary.overtimeMinutes / 6) / 10} h</>,
+                attendance: <>{row.summary.attendanceRate}%</>,
+              },
+            }))}
+            emptyState={<>Nothing marked in {period} yet.</>}
+          />
         </CardContent>
       </Card>
     </div>

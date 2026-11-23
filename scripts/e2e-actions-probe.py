@@ -84,7 +84,7 @@ def login(email, tag):
             "-X", "POST", f"{BASE}/api/auth/callback/credentials",
             "--data-urlencode", f"csrfToken={token}",
             "--data-urlencode", f"email={email}",
-            "--data-urlencode", "password=Meridian#2026",
+            "--data-urlencode", "password=DigitalFueled#2026",
             "--data-urlencode", f"callbackUrl={BASE}/dashboard",
         ],
         capture_output=True,
@@ -175,14 +175,14 @@ def discover_actions():
         "/admin/integrations",
     ]
 
-    lab_cookie = login("lab@meridian.health", "lab")
-    imaging_cookie = login("radiology@meridian.health", "imaging")
-    pharmacy_cookie = login("pharmacy@meridian.health", "pharmacy")
-    bank_cookie = login("bloodbank@meridian.health", "bloodbank")
-    billing_cookie = login("billing@meridian.health", "billing")
-    stores_cookie = login("stores@meridian.health", "stores")
-    support_cookie = login("support@meridian.health", "support")
-    hr_cookie = login("hr@meridian.health", "hr")
+    lab_cookie = login("lab@digitalfueled.com", "lab")
+    imaging_cookie = login("radiology@digitalfueled.com", "imaging")
+    pharmacy_cookie = login("pharmacy@digitalfueled.com", "pharmacy")
+    bank_cookie = login("bloodbank@digitalfueled.com", "bloodbank")
+    billing_cookie = login("billing@digitalfueled.com", "billing")
+    stores_cookie = login("stores@digitalfueled.com", "stores")
+    support_cookie = login("support@digitalfueled.com", "support")
+    hr_cookie = login("hr@digitalfueled.com", "hr")
 
     chunk_urls = set()
     for page in pages:
@@ -952,7 +952,7 @@ def diagnostics_journey(encounter_id, patient_id, doctor_email):
     )
 
     doctor_cookie = COOKIE
-    COOKIE = login("lab@meridian.health", "lab")
+    COOKIE = login("lab@digitalfueled.com", "lab")
 
     collected = call("collectSample", [{"orderId": order_id}], f"/lab/{order_id}")
     check(
@@ -1043,7 +1043,7 @@ def diagnostics_journey(encounter_id, patient_id, doctor_email):
     study_id = imaging["data"]["studyId"]
     tracked["studies"].append(study_id)
 
-    COOKIE = login("radiology@meridian.health", "imaging")
+    COOKIE = login("radiology@digitalfueled.com", "imaging")
 
     scheduled_iso = subprocess.run(
         ["date", "-u", "-d", "+2 hour", "+%Y-%m-%dT%H:%M:%S.000Z"],
@@ -1195,7 +1195,7 @@ def pharmacy_journey(encounter_id, patient_id):
         sql(f"select quantity from DrugBatch where id = '{batch_id}'") == str(batch_qty),
     )
 
-    COOKIE = login("pharmacy@meridian.health", "pharmacy")
+    COOKIE = login("pharmacy@digitalfueled.com", "pharmacy")
 
     dispensed = call(
         "dispensePrescription",
@@ -1274,7 +1274,7 @@ def pharmacy_journey(encounter_id, patient_id):
     tracked["batch_restores"][-1] = (batch_id, 2)
 
     # Leave the session as the prescribing doctor for the journeys that follow.
-    COOKIE = login("dr.rao@meridian.health", "doctor")
+    COOKIE = login("dr.rao@digitalfueled.com", "doctor")
 
 
 def bloodbank_journey(encounter_id, patient_id, doctor_cookie):
@@ -1285,7 +1285,7 @@ def bloodbank_journey(encounter_id, patient_id, doctor_cookie):
         check("a chart exists for the blood bank journey", False)
         return
 
-    COOKIE = login("bloodbank@meridian.health", "bloodbank")
+    COOKIE = login("bloodbank@digitalfueled.com", "bloodbank")
 
     donor = call(
         "registerDonor",
@@ -1363,7 +1363,7 @@ def bloodbank_journey(encounter_id, patient_id, doctor_cookie):
     request_id = requested["data"]["id"]
     tracked["requests"].append(request_id)
 
-    COOKIE = login("bloodbank@meridian.health", "bloodbank")
+    COOKIE = login("bloodbank@digitalfueled.com", "bloodbank")
 
     early = call(
         "crossmatchUnit",
@@ -1428,7 +1428,7 @@ def bloodbank_journey(encounter_id, patient_id, doctor_cookie):
         refused.get("error") or "",
     )
 
-    COOKIE = login("bloodbank@meridian.health", "bloodbank")
+    COOKIE = login("bloodbank@digitalfueled.com", "bloodbank")
     released = call(
         "releaseBloodUnit",
         [{"crossmatchId": crossmatch_id}],
@@ -1461,7 +1461,7 @@ def revenue_journey(patient_id, reception_cookie):
     """Charge -> invoice -> payment -> refund approval -> insurance settlement."""
     global COOKIE
 
-    COOKIE = login("billing@meridian.health", "billing")
+    COOKIE = login("billing@digitalfueled.com", "billing")
 
     charge = call(
         "captureCharge",
@@ -1596,7 +1596,7 @@ def revenue_journey(patient_id, reception_cookie):
         self_approve.get("error") or "",
     )
 
-    COOKIE = login("admin@meridian.health", "admin")
+    COOKIE = login("admin@digitalfueled.com", "admin")
     approved = call(
         "decideRefund",
         [{"refundId": refund_id, "decision": "APPROVED", "notes": "probe"}],
@@ -1622,7 +1622,7 @@ def revenue_journey(patient_id, reception_cookie):
         sql("select status from Payment where id = '%s'" % payment_id),
     )
 
-    COOKIE = login("insurance@meridian.health", "insurance")
+    COOKIE = login("insurance@digitalfueled.com", "insurance")
     policy = call(
         "upsertPolicy",
         [
@@ -1851,7 +1851,7 @@ def ipd_journey(doctor_email):
         check("the admission note can be signed", signed.get("ok"), signed.get("error") or "")
 
     doctor_cookie = COOKIE
-    COOKIE = login("nurse.k@meridian.health", "nurse")
+    COOKIE = login("nurse.k@digitalfueled.com", "nurse")
     refused = call(
         "dischargePatient",
         [
@@ -1953,7 +1953,7 @@ def critical_care_journey(patient_id, reception_cookie):
     )
 
     # Triage is clinical: the nurse takes over from the registration desk.
-    COOKIE = login("nurse.k@meridian.health", "triage")
+    COOKIE = login("nurse.k@digitalfueled.com", "triage")
     triaged = call(
         "triageErVisit",
         [
@@ -2027,7 +2027,7 @@ def critical_care_journey(patient_id, reception_cookie):
     )
 
     # ── ICU ────────────────────────────────────────────────────────────────
-    COOKIE = login("nurse.k@meridian.health", "nurse")
+    COOKIE = login("nurse.k@digitalfueled.com", "nurse")
     admission_id = sql(
         "select id from Admission where status = 'ADMITTED' and id not in "
         "(select admissionId from CriticalCareStay where endedAt is null) limit 1"
@@ -2107,7 +2107,7 @@ def critical_care_journey(patient_id, reception_cookie):
         check("a live admission is available for the ICU journey", False, "none found")
 
     # ── Theatre ────────────────────────────────────────────────────────────
-    COOKIE = login("meera.nair@meridian.health", "theatre")
+    COOKIE = login("meera.nair@digitalfueled.com", "theatre")
     theatre = call(
         "upsertTheatre",
         [
@@ -2260,7 +2260,7 @@ def critical_care_journey(patient_id, reception_cookie):
             check("recovery can be documented", recovered.get("ok"), recovered.get("error") or "")
 
     # ── Nursing ────────────────────────────────────────────────────────────
-    COOKIE = login("nurse.k@meridian.health", "nurse2")
+    COOKIE = login("nurse.k@digitalfueled.com", "nurse2")
     fluid = call(
         "recordIntakeOutput",
         [{"patientId": patient_id, "type": "INTAKE", "category": MARKER, "volumeMl": 250}],
@@ -2298,7 +2298,7 @@ def critical_care_journey(patient_id, reception_cookie):
             own.get("error") or "",
         )
 
-        COOKIE = login("meera.nair@meridian.health", "ack")
+        COOKIE = login("meera.nair@digitalfueled.com", "ack")
         acked = call("acknowledgeHandover", [{"handoverId": handover_id}], "/nursing")
         check("the incoming nurse can acknowledge it", acked.get("ok"), acked.get("error") or "")
         ack_row = sql(
@@ -2319,7 +2319,7 @@ def operations_journey():
 
     print("\n[operations] stores, procurement, housekeeping, maintenance, fleet\n")
 
-    stores_cookie = login("stores@meridian.health", "stores")
+    stores_cookie = login("stores@digitalfueled.com", "stores")
     COOKIE = stores_cookie
 
     item = sql("select id from StoreItem where code = 'SUR-GLOVE' limit 1")
@@ -2520,7 +2520,7 @@ def operations_journey():
     check("the shelf ends where it started", stock_restored == stock_before, f"{stock_restored} vs {stock_before}")
 
     # ── housekeeping (support services) ───────────────────────────────────────
-    COOKIE = login("support@meridian.health", "support")
+    COOKIE = login("support@digitalfueled.com", "support")
     ward = sql("select id from Ward where code = 'GW-M' limit 1")
     bed = sql("select id from Bed where wardId = '%s' and status = 'AVAILABLE' order by code limit 1" % ward)
 
@@ -2675,7 +2675,7 @@ def operations_journey():
     )
 
     # A nurse cannot reach the stores.
-    nurse_cookie = login("nurse.k@meridian.health", "nurse")
+    nurse_cookie = login("nurse.k@digitalfueled.com", "nurse")
     COOKIE = nurse_cookie
     forbidden = call(
         "issueFromStore",
@@ -2715,7 +2715,7 @@ def main():
     tracked["claims"].clear()
     tracked["policies"].clear()
 
-    COOKIE = login("reception@meridian.health", "reception")
+    COOKIE = login("reception@digitalfueled.com", "reception")
     ACTIONS = discover_actions()
     print(f"\nE2E server-action probe ({len(ACTIONS)} actions discovered)\n")
 
@@ -2895,7 +2895,7 @@ def workforce_journey():
     if purge_probe_workforce():
         print("  · removed leftovers from an earlier probe run")
 
-    hr_cookie = login("hr@meridian.health", "hr")
+    hr_cookie = login("hr@digitalfueled.com", "hr")
     COOKIE = hr_cookie
 
     code = "EMP-E2E1"
@@ -3107,7 +3107,7 @@ def workforce_journey():
     )
 
     # ── RBAC ──────────────────────────────────────────────────────────────────
-    nurse_cookie = login("nurse.k@meridian.health", "nurse")
+    nurse_cookie = login("nurse.k@digitalfueled.com", "nurse")
     COOKIE = nurse_cookie
     refused = call(
         "upsertEmployee",
@@ -3187,7 +3187,7 @@ def workforce_journey():
         self_approve.get("error") or "",
     )
 
-    admin_cookie = login("meera.nair@meridian.health", "admin")
+    admin_cookie = login("meera.nair@digitalfueled.com", "admin")
     COOKIE = admin_cookie
     approved_run = call(
         "decidePayroll",
@@ -3243,7 +3243,7 @@ def insights_journey():
     print("\n[insights] analytics, csv export, notifications, patient portal\n")
 
     # ── staff side ────────────────────────────────────────────────────────────
-    admin_cookie = login("admin@meridian.health", "admin-insights")
+    admin_cookie = login("admin@digitalfueled.com", "admin-insights")
     COOKIE = admin_cookie
 
     analytics = get("/analytics")
@@ -3275,7 +3275,7 @@ def insights_journey():
 
     blocked_export = subprocess.run(
         ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
-         "-H", f"Cookie: {login('support@meridian.health', 'support-insights')}",
+         "-H", f"Cookie: {login('support@digitalfueled.com', 'support-insights')}",
          f"{BASE}/api/reports/collections?from=2020-01-01&to=2030-12-31"],
         capture_output=True,
         text=True,
@@ -3306,7 +3306,7 @@ def insights_journey():
     check("the integrations page renders", "Integrations" in integrations and "Awaiting credentials" in integrations)
 
     # ── patient side ──────────────────────────────────────────────────────────
-    patient_cookie = login("patient@meridian.health", "patient")
+    patient_cookie = login("patient@digitalfueled.com", "patient")
     COOKIE = patient_cookie
 
     portal = get("/portal")
@@ -3351,7 +3351,7 @@ def insights_journey():
     check(
         "a patient's own record is scoped by login",
         sql("select count(*) from Patient where userId is not null") == sql(
-            "select count(*) from Patient p join User u on u.id = p.userId where u.email = 'patient@meridian.health'"
+            "select count(*) from Patient p join User u on u.id = p.userId where u.email = 'patient@digitalfueled.com'"
         ),
     )
 

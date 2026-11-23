@@ -15,6 +15,7 @@ import {
 import type { SessionContext } from "@/lib/auth/session"
 import type { CreateAppointmentInput } from "@/lib/validation/appointment"
 import { expandRecurrenceDates } from "@/lib/scheduling/recurrence"
+import { withTx } from "@/lib/db/tx"
 
 export { expandRecurrenceDates }
 
@@ -110,6 +111,8 @@ async function assertSlotBookable(
       room: schedule.room,
     })),
     exceptions: slotExceptions,
+    defaultSlotMinutes: doctor.slotMinutes,
+    defaultMaxPatients: doctor.maxPatientsPerSlot,
     bookings: [...bookingsBySlot.entries()].map<Booking>(
       ([startMinute, count]) => ({
         startMinute,
@@ -223,7 +226,8 @@ export async function bookAppointmentInTx(
       room: params.room || slot.room,
       seriesId: params.seriesId ?? null,
       fee: params.fee ?? doctor.consultationFee,
-      createdById: context.userId,
+      // Online bookings have no staff author.
+      createdById: context.userId || null,
     },
     select: { id: true, appointmentNo: true },
   })
@@ -244,21 +248,7 @@ export async function bookAppointmentInTx(
 export async function withBookingTransaction<T>(
   fn: (tx: Tx) => Promise<T>
 ): Promise<T> {
-  const MAX_ATTEMPTS = 3
-
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-    try {
-      return await prisma.$transaction(fn, {
-        isolationLevel: "Serializable",
-        timeout: 15_000,
-      })
-    } catch (error) {
-      const code = (error as { code?: string }).code
-      const retryable = code === "P2034" || code === "P2028"
-      if (!retryable || attempt === MAX_ATTEMPTS) throw error
-      await new Promise((resolve) => setTimeout(resolve, 60 * attempt))
-    }
-  }
-
-  throw new ConflictError("The slot could not be reserved. Please try again.")
+  // Every slot guard lives inside `fn` and re-reads under SERIALIZABLE, so any
+  // deadlock or snapshot conflict is safe to replay.
+  return withTx(fn, { isolationLevel: "Serializable", retry: "all", attempts: 4 })
 }

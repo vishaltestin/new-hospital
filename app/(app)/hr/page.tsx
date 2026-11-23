@@ -1,22 +1,24 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Banknote, CalendarCheck2, CalendarDays, ClipboardList, Search, Users } from "lucide-react"
+import {
+  Banknote,
+  CalendarCheck2,
+  CalendarDays,
+  ClipboardList,
+  Search,
+  Users,
+} from "lucide-react"
 
 import { PageHeader } from "@/components/page-header"
 import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { EmployeeDialog } from "@/components/hr/hr-forms"
-import { EmployeeStatusBadge, EmploymentTypeBadge } from "@/components/hr/status-badges"
+import {
+  EmployeeStatusBadge,
+  EmploymentTypeBadge,
+} from "@/components/hr/status-badges"
 import { requirePermission } from "@/lib/rbac/guard"
 import {
   getStaffSummary,
@@ -27,6 +29,7 @@ import {
 } from "@/lib/queries/hr"
 import { formatCurrency, formatDate } from "@/lib/format"
 import { formatMinutes } from "@/lib/time/zone"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Staff register" }
 export const dynamic = "force-dynamic"
@@ -70,7 +73,10 @@ export default async function StaffPage({
         title="Staff register"
         description="Who works here, on what terms, and what the monthly wage bill looks like before the run."
         icon={Users}
-        breadcrumb={[{ label: "Dashboard", href: "/dashboard" }, { label: "Staff" }]}
+        breadcrumb={[
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Staff" },
+        ]}
         actions={
           <>
             <Button asChild size="sm" variant="ghost">
@@ -123,7 +129,10 @@ export default async function StaffPage({
         <StatCard
           label="Monthly wage bill"
           value={formatCurrency(
-            employees.reduce((total, employee) => total + employee.grossMonthly, 0)
+            employees.reduce(
+              (total, employee) => total + employee.grossMonthly,
+              0
+            )
           )}
           icon={Banknote}
           hint="Gross, before statutory deductions"
@@ -151,7 +160,7 @@ export default async function StaffPage({
           <CardTitle className="text-base">Staff</CardTitle>
           <form className="flex flex-wrap items-center gap-2" action="/hr">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 name="q"
                 defaultValue={params.q ?? ""}
@@ -165,78 +174,95 @@ export default async function StaffPage({
           </form>
         </CardHeader>
         <CardContent className="px-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Staff code</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Designation</TableHead>
-                <TableHead>Department</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Joined</TableHead>
-                <TableHead>Shift</TableHead>
-                <TableHead className="text-right">Gross / month</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {employees.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={9} className="py-10 text-center text-sm text-muted-foreground">
-                    No staff match that search.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                employees.map((employee) => (
-                  <TableRow key={employee.id}>
-                    <TableCell className="font-mono text-xs">
-                      <Link href={`/hr/${employee.id}`} className="hover:underline">
-                        {employee.code}
+          <DataGrid
+            bare
+            searchable={false}
+            columns={[
+              { id: "staff_code", header: "Staff code" },
+              { id: "name", header: "Name" },
+              { id: "designation", header: "Designation" },
+              { id: "department", header: "Department" },
+              { id: "type", header: "Type", hideBelow: "2xl" },
+              { id: "joined", header: "Joined" },
+              { id: "shift", header: "Shift", hideBelow: "2xl" },
+              { id: "gross_month", header: "Gross / month", align: "right" },
+              { id: "status", header: "Status" },
+            ]}
+            rows={employees.map((employee) => ({
+              id: String(employee.id),
+              cells: {
+                staff_code: (
+                  <>
+                    <Link
+                      href={`/hr/${employee.id}`}
+                      className="hover:underline"
+                    >
+                      {employee.code}
+                    </Link>
+                  </>
+                ),
+                name: (
+                  <>
+                    {employee.user ? (
+                      <Link
+                        href={`/hr/${employee.id}`}
+                        className="font-medium hover:underline"
+                      >
+                        {employee.user.name}
                       </Link>
-                    </TableCell>
-                    <TableCell>
-                      {employee.user ? (
-                        <Link href={`/hr/${employee.id}`} className="font-medium hover:underline">
-                          {employee.user.name}
-                        </Link>
-                      ) : (
-                        <Link href={`/hr/${employee.id}`} className="font-medium hover:underline">
-                          {employee.designation}
-                        </Link>
-                      )}
-                      {employee.user ? (
-                        <p className="text-xs text-muted-foreground">{employee.user.email}</p>
-                      ) : (
-                        <p className="text-xs text-muted-foreground">No login</p>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-sm">{employee.designation}</TableCell>
-                    <TableCell className="text-sm">{employee.department?.name ?? "—"}</TableCell>
-                    <TableCell>
-                      <EmploymentTypeBadge type={employee.employmentType} />
-                    </TableCell>
-                    <TableCell className="text-sm">{formatDate(employee.dateOfJoining)}</TableCell>
-                    <TableCell className="text-sm">
-                      {employee.defaultShift?.name ?? "—"}
-                      {employee.overtimeEligible ? (
-                        <span className="ml-1 text-xs text-muted-foreground">OT</span>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="text-right text-sm">
-                      {employee.hasStructure ? (
-                        formatCurrency(employee.grossMonthly)
-                      ) : (
-                        <span className="text-muted-foreground">not priced</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <EmployeeStatusBadge status={employee.status} />
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+                    ) : (
+                      <Link
+                        href={`/hr/${employee.id}`}
+                        className="font-medium hover:underline"
+                      >
+                        {employee.designation}
+                      </Link>
+                    )}
+                    {employee.user ? (
+                      <p className="text-xs text-muted-foreground">
+                        {employee.user.email}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">No login</p>
+                    )}
+                  </>
+                ),
+                designation: <>{employee.designation}</>,
+                department: <>{employee.department?.name ?? "—"}</>,
+                type: (
+                  <>
+                    <EmploymentTypeBadge type={employee.employmentType} />
+                  </>
+                ),
+                joined: <>{formatDate(employee.dateOfJoining)}</>,
+                shift: (
+                  <>
+                    {employee.defaultShift?.name ?? "—"}
+                    {employee.overtimeEligible ? (
+                      <span className="ml-1 text-xs text-muted-foreground">
+                        OT
+                      </span>
+                    ) : null}
+                  </>
+                ),
+                gross_month: (
+                  <>
+                    {employee.hasStructure ? (
+                      formatCurrency(employee.grossMonthly)
+                    ) : (
+                      <span className="text-muted-foreground">not priced</span>
+                    )}
+                  </>
+                ),
+                status: (
+                  <>
+                    <EmployeeStatusBadge status={employee.status} />
+                  </>
+                ),
+              },
+            }))}
+            emptyState="No staff match that search."
+          />
         </CardContent>
       </Card>
     </div>

@@ -13,6 +13,7 @@ import {
 } from "@/lib/validation/role"
 import { organizationProfileSchema } from "@/lib/validation/settings"
 import { actionError, actionOk, fromZodError } from "@/lib/result"
+import { withTx } from "@/lib/db/tx"
 
 // ─── Roles ───────────────────────────────────────────────────────────────────
 
@@ -102,7 +103,7 @@ export const updateRolePermissions = protectedAction<
     select: { id: true },
   })
 
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     await tx.rolePermission.deleteMany({ where: { roleId: role.id } })
     if (permissions.length > 0) {
       await tx.rolePermission.createMany({
@@ -134,8 +135,12 @@ export const updateRolePermissions = protectedAction<
 export const deleteRole = protectedAction<{ roleId: string }, null>(
   "role:delete",
   async (_context, input) => {
+    // Roles are a global catalogue (no tenant column), so the guard here is
+    // the input itself plus the system-role and in-use checks below.
+    const roleId = typeof input?.roleId === "string" ? input.roleId.trim() : ""
+    if (!roleId || roleId.length > 40) return actionError("Role not found.", { code: "NOT_FOUND" })
     const role = await prisma.role.findUnique({
-      where: { id: input.roleId },
+      where: { id: roleId },
       select: {
         id: true,
         isSystem: true,
@@ -179,11 +184,17 @@ export const createDepartment = protectedAction<
     facilityId: string
   },
   { id: string }
->("department:manage", async (_context, input) => {
+>("department:manage", async (context, input) => {
   const parsed = departmentSchema.safeParse(input)
   if (!parsed.success) return fromZodError(parsed.error)
 
   const data = parsed.data
+  const facility = await prisma.facility.findFirst({
+    where: { id: data.facilityId, organizationId: context.organizationId ?? "" },
+    select: { id: true },
+  })
+  if (!facility) return actionError("Facility not found.", { code: "NOT_FOUND" })
+
   const clash = await prisma.department.findFirst({
     where: { facilityId: data.facilityId, code: data.code },
     select: { id: true },
@@ -216,12 +227,81 @@ export const createDepartment = protectedAction<
   return actionOk(department, "Department created.")
 })
 
+export const updateDepartment = protectedAction<
+  {
+    id: string
+    name: string
+    code: string
+    type: "CLINICAL" | "DIAGNOSTIC" | "SUPPORT" | "ADMINISTRATIVE"
+    description?: string
+    location?: string
+    phone?: string
+    costCenter?: string
+    facilityId: string
+  },
+  { id: string }
+>("department:manage", async (context, input) => {
+  const parsed = departmentSchema.safeParse(input)
+  if (!parsed.success) return fromZodError(parsed.error)
+  const data = parsed.data
+
+  const department = await prisma.department.findFirst({
+    where: { id: input.id, facility: { organizationId: context.organizationId ?? "" } },
+    select: { id: true, facilityId: true },
+  })
+  if (!department) return actionError("Department not found.", { code: "NOT_FOUND" })
+
+  const clash = await prisma.department.findFirst({
+    where: { facilityId: department.facilityId, code: data.code, id: { not: department.id } },
+    select: { id: true },
+  })
+  if (clash) {
+    return actionError(`Department code ${data.code} already exists in this facility.`, {
+      code: "CONFLICT",
+      fieldErrors: { code: ["Code already in use"] },
+    })
+  }
+
+  await prisma.department.update({
+    where: { id: department.id },
+    data: {
+      name: data.name,
+      code: data.code,
+      type: data.type,
+      description: data.description || null,
+      location: data.location || null,
+      phone: data.phone || null,
+      costCenter: data.costCenter || null,
+    },
+  })
+
+  revalidatePath("/admin/departments")
+  return actionOk({ id: department.id }, "Department updated.")
+})
+
 export const toggleDepartmentActive = protectedAction<
   { id: string; isActive: boolean },
   null
->("department:manage", async (_context, input) => {
+>("department:manage", async (context, input) => {
+  const department = await prisma.department.findFirst({
+    where: { id: input.id, facility: { organizationId: context.organizationId ?? "" } },
+    select: {
+      id: true,
+      name: true,
+      _count: { select: { doctorProfiles: { where: { isActive: true } } } },
+    },
+  })
+  if (!department) return actionError("Department not found.", { code: "NOT_FOUND" })
+
+  if (!input.isActive && department._count.doctorProfiles > 0) {
+    return actionError(
+      `${department._count.doctorProfiles} active doctor(s) practise in ${department.name}. Move them to another department first.`,
+      { code: "CONFLICT" }
+    )
+  }
+
   await prisma.department.update({
-    where: { id: input.id },
+    where: { id: department.id },
     data: { isActive: input.isActive },
   })
   revalidatePath("/admin/departments")

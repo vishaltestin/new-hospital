@@ -56,6 +56,8 @@ import {
   toNumber,
 } from "@/lib/billing/money"
 import { accrueBedNights, createCharge } from "@/lib/billing/charges"
+import { withTx } from "@/lib/db/tx"
+import { ConflictError, ValidationError } from "@/lib/errors"
 
 const DAY_MS = 86_400_000
 
@@ -202,8 +204,8 @@ export const accrueBedCharges = protectedAction<unknown, { created: number }>(
     if (!parsed.success) return fromZodError(parsed.error)
     const data = parsed.data
 
-    const admission = await prisma.admission.findUnique({
-      where: { id: data.admissionId },
+    const admission = await prisma.admission.findFirst({
+      where: { id: data.admissionId, organizationId: context.organizationId ?? "" },
       select: {
         id: true,
         admissionNo: true,
@@ -240,7 +242,7 @@ export const accrueBedCharges = protectedAction<unknown, { created: number }>(
       ? new Date(data.throughISO)
       : (admission.dischargedAt ?? new Date())
 
-    const created = await prisma.$transaction(async (tx) => {
+    const created = await withTx(async (tx) => {
       let count = 0
       for (const assignment of admission.assignments) {
         count += await accrueBedNights(tx, {
@@ -339,7 +341,7 @@ export const createInvoice = protectedAction<
   }))
   const totals = invoiceTotals(lines, { type: "NONE" })
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await withTx(async (tx) => {
     const sequence = await consumeSequence(tx, "billing.invoice")
     const now = new Date()
     const invoice = await tx.invoice.create({
@@ -385,10 +387,17 @@ export const createInvoice = protectedAction<
         },
         select: { id: true },
       })
-      await tx.serviceCharge.update({
-        where: { id: charge.id },
+      // Claim the charge only if it is still unbilled — a charge can never sit
+      // on two live invoices, whatever path raised them.
+      const claimed = await tx.serviceCharge.updateMany({
+        where: { id: charge.id, status: "UNBILLED" },
         data: { status: "INVOICED", invoiceItemId: item.id },
       })
+      if (claimed.count !== 1) {
+        throw new ConflictError(
+          "Some of these charges were billed a moment ago on another invoice. Refresh and try again."
+        )
+      }
     }
 
     // Pharmacy dispenses carry their own charge flag so the pharmacy can see
@@ -708,7 +717,7 @@ export const voidInvoice = protectedAction<unknown, { id: string }>(
       )
     }
 
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       // Release the charges so they can be billed again on a fresh invoice.
       const items = await tx.invoiceItem.findMany({
         where: { invoiceId: invoice.id },
@@ -790,8 +799,35 @@ export const recordPayment = protectedAction<
     )
   }
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await withTx(async (tx) => {
+    // The receipt number is reserved first: that serialises payments, so the
+    // balance re-check below sees every payment committed a moment ago. Two
+    // cashiers settling the same bill can no longer both succeed.
     const sequence = await consumeSequence(tx, "billing.payment")
+    const fresh = await tx.invoice.findUnique({
+      where: { id: invoice.id },
+      select: {
+        status: true,
+        totalAmount: true,
+        insuranceAmount: true,
+        allocations: { select: { amount: true } },
+      },
+    })
+    if (!fresh || fresh.status === "CANCELLED") {
+      throw new ConflictError("This invoice was cancelled a moment ago.")
+    }
+    const freshBalance = invoiceBalance({
+      total: toNumber(fresh.totalAmount),
+      paid: fresh.allocations.reduce((sum, row) => sum + toNumber(row.amount), 0),
+      insurance: toNumber(fresh.insuranceAmount),
+    })
+    if (data.amount > freshBalance.balance + 0.001) {
+      throw new ValidationError(
+        freshBalance.balance <= 0.001
+          ? "This invoice was settled a moment ago by another counter."
+          : `Another payment just landed — the balance is now ${freshBalance.balance.toFixed(2)}.`
+      )
+    }
     const payment = await tx.payment.create({
       data: {
         paymentNo: sequence.formatted,
@@ -844,8 +880,8 @@ export const recordAdvance = protectedAction<unknown, { id: string; paymentNo: s
       return actionError("Your account is not attached to a facility.", { code: "FORBIDDEN" })
     }
 
-    const patient = await prisma.patient.findUnique({
-      where: { id: data.patientId },
+    const patient = await prisma.patient.findFirst({
+      where: { id: data.patientId, organizationId: context.organizationId, deletedAt: null },
       select: { id: true, facilityId: true },
     })
     if (!patient) return actionError("Patient not found.", { code: "NOT_FOUND" })
@@ -943,7 +979,7 @@ export const applyAdvance = protectedAction<unknown, { applied: number; balance:
       })
     }
 
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.paymentAllocation.create({
         data: { paymentId: payment.id, invoiceId: invoice.id, amount: data.amount },
       })
@@ -1062,7 +1098,7 @@ export const decideRefund = protectedAction<unknown, { id: string; status: strin
       return actionError("Approve the refund before paying it out.", { code: "CONFLICT" })
     }
 
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.refund.update({
         where: { id: refund.id },
         data: {
@@ -1277,7 +1313,7 @@ export const decideClaim = protectedAction<
     settledAmount: settled,
   }).outstanding
 
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     await tx.insuranceClaim.update({
       where: { id: claim.id },
       data: {
@@ -1414,7 +1450,7 @@ export const enrollPackage = protectedAction<
   const startsAt = data.startsAtISO ? new Date(data.startsAtISO) : new Date()
   const endsAt = new Date(startsAt.getTime() + pkg.validityDays * DAY_MS)
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await withTx(async (tx) => {
     const enrollment = await tx.packageEnrollment.create({
       data: {
         organizationId: context.organizationId!,

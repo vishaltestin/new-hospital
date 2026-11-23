@@ -37,6 +37,9 @@ import { completeConsultation, startConsultation } from "@/lib/actions/opd"
 import type { DoctorDayAvailability } from "@/lib/scheduling/availability"
 import type { DaySlot } from "@/lib/scheduling/slots"
 import { formatDateISO } from "@/lib/time/zone"
+import { FieldError, FormErrorSummary } from "@/components/forms/field-error"
+import { useField, useZodForm } from "@/lib/forms/use-zod-form"
+import { cancelAppointmentSchema } from "@/lib/validation/appointment"
 
 export interface AppointmentActionProps {
   id: string
@@ -57,8 +60,14 @@ export function AppointmentActions(props: AppointmentActionProps) {
   const [isPending, startTransition] = useTransition()
   const [cancelOpen, setCancelOpen] = useState(false)
   const [rescheduleOpen, setRescheduleOpen] = useState(false)
-  const [reason, setReason] = useState("")
-  const [cancelSeries, setCancelSeries] = useState(false)
+  const fm = useZodForm(cancelAppointmentSchema, {
+    defaultValues: {
+      reason: "",
+      cancelSeries: false,
+    },
+  })
+  const [reason, setReason] = useField(fm, "reason")
+  const [cancelSeries, setCancelSeries] = useField(fm, "cancelSeries")
 
   const [rescheduleDate, setRescheduleDate] = useState(props.dateISO)
   const [availability, setAvailability] =
@@ -210,6 +219,7 @@ export function AppointmentActions(props: AppointmentActionProps) {
                 onChange={(event) => setReason(event.target.value)}
                 placeholder="Patient requested cancellation"
               />
+              <FieldError control={fm.control} name="reason" />
             </div>
 
             {props.seriesId ? (
@@ -231,14 +241,15 @@ export function AppointmentActions(props: AppointmentActionProps) {
             ) : null}
           </div>
 
+          <FormErrorSummary control={fm.control} names={["cancelSeries"]} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setCancelOpen(false)}>
               Keep appointment
             </Button>
             <Button
               variant="destructive"
-              disabled={isPending || reason.trim().length < 3}
-              onClick={() =>
+              disabled={isPending}
+              onClick={fm.handleSubmit(() =>
                 run(async () => {
                   const result = await cancelAppointment({
                     id: props.id,
@@ -247,7 +258,7 @@ export function AppointmentActions(props: AppointmentActionProps) {
                   })
                   if (result.ok) setCancelOpen(false)
                   return result
-                })
+                }))
               }
             >
               {isPending ? <Loader2 className="animate-spin" /> : <XCircle />}

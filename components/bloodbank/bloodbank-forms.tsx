@@ -48,11 +48,10 @@ import {
   screenBloodUnit,
   createTransfusionRequest,
 } from "@/lib/actions/bloodbank"
-import {
-  BLOOD_COMPONENTS,
-  BLOOD_COMPONENT_LABELS,
-  BLOOD_GROUPS,
-} from "@/lib/validation/pharmacy"
+import { BLOOD_COMPONENTS, BLOOD_COMPONENT_LABELS, BLOOD_GROUPS, donorSchema, bloodUnitSchema, transfusionRequestSchema, crossmatchSchema, unitScreeningSchema } from "@/lib/validation/pharmacy"
+import { CrossmatchResultDialog } from "@/components/bloodbank/crossmatch-result-dialog"
+import { FieldError, FormErrorSummary } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
 
 const GROUP_LABELS: Record<string, string> = {
   A_POSITIVE: "A+",
@@ -117,14 +116,15 @@ export function DonorDialog() {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(donorSchema, { defaultValues: {
     name: "",
     phone: "",
     gender: "MALE",
     bloodGroup: "O_POSITIVE",
     donorType: "VOLUNTARY",
     notes: "",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -147,6 +147,7 @@ export function DonorDialog() {
               value={form.name}
               onChange={(event) => setForm((c) => ({ ...c, name: event.target.value }))}
             />
+            <FieldError control={fm.control} name="name" />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -156,6 +157,7 @@ export function DonorDialog() {
                 onChange={(event) => setForm((c) => ({ ...c, phone: event.target.value }))}
                 placeholder="98100 12345"
               />
+              <FieldError control={fm.control} name="phone" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Group</Label>
@@ -179,6 +181,7 @@ export function DonorDialog() {
                   <SelectItem value="OTHER">Other</SelectItem>
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="gender" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Donation type</Label>
@@ -196,6 +199,7 @@ export function DonorDialog() {
                   <SelectItem value="APHERESIS">Apheresis</SelectItem>
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="donorType" />
             </div>
           </div>
           <div className="space-y-1.5">
@@ -206,15 +210,17 @@ export function DonorDialog() {
               onChange={(event) => setForm((c) => ({ ...c, notes: event.target.value }))}
               placeholder="Previous donor, no adverse reactions"
             />
+            <FieldError control={fm.control} name="notes" />
           </div>
         </div>
+        <FormErrorSummary control={fm.control} names={["bloodGroup"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
-            disabled={isPending || form.name.trim().length < 2}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await registerDonor({
                   ...form,
@@ -222,13 +228,13 @@ export function DonorDialog() {
                   notes: form.notes || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Donor registered")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <UserPlus />}
@@ -248,13 +254,14 @@ export function CollectUnitDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(bloodUnitSchema, { defaultValues: {
     donorId: donors[0]?.id ?? "",
     bloodGroup: donors[0]?.bloodGroup ?? "O_POSITIVE",
     component: "PRBC",
     volumeMl: "350",
     storageLocation: "Fridge A / shelf 2",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   const donor = donors.find((candidate) => candidate.id === form.donorId)
 
@@ -299,6 +306,7 @@ export function CollectUnitDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="donorId" />
             {donor ? (
               <p className="text-muted-foreground text-[11px]">
                 Selected donor group{" "}
@@ -329,6 +337,7 @@ export function CollectUnitDialog({
                 onChange={(event) => setForm((c) => ({ ...c, volumeMl: event.target.value }))}
                 inputMode="numeric"
               />
+              <FieldError control={fm.control} name="volumeMl" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Storage</Label>
@@ -338,16 +347,18 @@ export function CollectUnitDialog({
                   setForm((c) => ({ ...c, storageLocation: event.target.value }))
                 }
               />
+              <FieldError control={fm.control} name="storageLocation" />
             </div>
           </div>
         </div>
+        <FormErrorSummary control={fm.control} names={["bloodGroup","component"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await collectBloodUnit({
                   donorId: form.donorId || null,
@@ -357,13 +368,13 @@ export function CollectUnitDialog({
                   storageLocation: form.storageLocation || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Unit collected")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Droplets />}
@@ -389,7 +400,8 @@ export function ScreenUnitDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({ ...current })
+  const fm = useZodForm(unitScreeningSchema, { defaultValues: { ...current } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -432,17 +444,17 @@ export function ScreenUnitDialog({
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await screenBloodUnit({ unitId, ...form })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <TestTube />}
@@ -525,14 +537,15 @@ export function NewTransfusionRequestDialog({
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [picked, setPicked] = useState<PickedPatient | null>(patient ?? null)
-  const [form, setForm] = useState({
+  const fm = useZodForm(transfusionRequestSchema, { defaultValues: {
     bloodGroup: "O_POSITIVE",
     component: "PRBC",
     unitsRequested: "1",
     urgency: "ROUTINE",
     indication: "",
     haemoglobin: "",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -577,6 +590,7 @@ export function NewTransfusionRequestDialog({
                 onChange={(event) => setForm((c) => ({ ...c, unitsRequested: event.target.value }))}
                 inputMode="numeric"
               />
+              <FieldError control={fm.control} name="unitsRequested" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Urgency</Label>
@@ -593,6 +607,7 @@ export function NewTransfusionRequestDialog({
                   <SelectItem value="EMERGENCY">Emergency</SelectItem>
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="urgency" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Latest Hb (g/dL)</Label>
@@ -601,6 +616,7 @@ export function NewTransfusionRequestDialog({
                 onChange={(event) => setForm((c) => ({ ...c, haemoglobin: event.target.value }))}
                 inputMode="decimal"
               />
+              <FieldError control={fm.control} name="haemoglobin" />
             </div>
           </div>
           <div className="space-y-1.5">
@@ -611,15 +627,17 @@ export function NewTransfusionRequestDialog({
               onChange={(event) => setForm((c) => ({ ...c, indication: event.target.value }))}
               placeholder="Symptomatic anaemia, Hb 6.8, planned 2 units PRBC"
             />
+            <FieldError control={fm.control} name="indication" />
           </div>
         </div>
+        <FormErrorSummary control={fm.control} names={["bloodGroup","component"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={isPending || !picked}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 if (!picked) return
                 const result = await createTransfusionRequest({
@@ -634,13 +652,13 @@ export function NewTransfusionRequestDialog({
                   haemoglobin: form.haemoglobin || null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Request raised")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Plus />}
@@ -695,7 +713,12 @@ export function CrossMatchPanel({
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
-  const [unitId, setUnitId] = useState(available[0]?.id ?? "")
+  const fm = useZodForm(crossmatchSchema, {
+    defaultValues: {
+      unitId: available[0]?.id ?? "",
+    },
+  })
+  const [unitId, setUnitId] = useField(fm, "unitId")
   const [signOff, setSignOff] = useState("")
 
   function issue(crossmatchId: string) {
@@ -732,7 +755,7 @@ export function CrossMatchPanel({
                 ] ?? row.unit.component}
               </span>
               <TestTube className="text-muted-foreground size-3" />
-              <span className="text-muted-foreground text-[10px] uppercase">{row.status}</span>
+              <span className="text-muted-foreground text-xs">{row.status}</span>
               {row.crossmatchedBy ? (
                 <span className="text-muted-foreground text-[10px]">
                   by {row.crossmatchedBy.name}
@@ -743,6 +766,15 @@ export function CrossMatchPanel({
                   <span className="text-muted-foreground text-[10px]">
                     issued by {row.releasedBy.name}
                   </span>
+                ) : null}
+                {canCrossmatch &&
+                !row.releasedBy &&
+                (row.status === "COMPATIBLE" || row.status === "INCOMPATIBLE") ? (
+                  <CrossmatchResultDialog
+                    crossmatchId={row.id}
+                    unitNo={row.unit.unitNo}
+                    current={row.status}
+                  />
                 ) : null}
                 {canIssue && row.status === "COMPATIBLE" ? (
                   <Button size="xs" disabled={isPending} onClick={() => issue(row.id)}>
@@ -778,34 +810,36 @@ export function CrossMatchPanel({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="unitId" />
             </div>
             <div className="min-w-40 flex-1 space-y-1">
-              <Label className="text-xs">Bench note (optional)</Label>
+              <Label className="text-xs">Method (optional)</Label>
               <Input
                 value={signOff}
+                maxLength={60}
                 onChange={(event) => setSignOff(event.target.value)}
-                placeholder="Immediate spin + AHG negative"
+                placeholder="Gel column, AHG phase"
                 className="h-8 text-xs"
               />
             </div>
             <Button
               size="sm"
-              disabled={isPending || !unitId}
-              onClick={() =>
+              disabled={isPending}
+              onClick={fm.handleSubmit(() =>
                 startTransition(async () => {
                   const result = await crossmatchUnit({
                     requestId,
                     unitId,
-                    notes: signOff.trim() || null,
+                    method: signOff.trim() || null,
                   })
                   if (!result.ok) {
-                    toast.error(result.error)
+                    if (!applyServerErrors(fm, result)) toast.error(result.error)
                     return
                   }
                   toast.success(result.message ?? "Crossmatched")
                   setSignOff("")
                   router.refresh()
-                })
+                }))
               }
             >
               {isPending ? <Loader2 className="animate-spin" /> : <TestTube />}

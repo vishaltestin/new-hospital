@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import type { SessionContext } from "@/lib/auth/session"
 import { toNumber } from "@/lib/format"
+import { PORTAL_CANCEL_CUTOFF_MINUTES } from "@/lib/validation/public-booking"
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -71,6 +72,8 @@ export interface PortalAppointment {
   room: string | null
   fee: number
   reason: string | null
+  /** Still far enough out for the patient to cancel online. */
+  cancellable: boolean
 }
 
 export async function getPortalAppointments(
@@ -117,6 +120,9 @@ export async function getPortalAppointments(
     room: appointment.room,
     fee: toNumber(appointment.fee),
     reason: appointment.reason,
+    cancellable:
+      appointment.status === "BOOKED" &&
+      appointment.scheduledStart.getTime() > Date.now() + PORTAL_CANCEL_CUTOFF_MINUTES * 60_000,
   }))
 }
 
@@ -200,6 +206,7 @@ export async function getPortalLabReports(patientId: string): Promise<PortalLabR
 }
 
 export interface PortalImagingReport {
+  studyId: string
   orderNo: string
   examName: string
   modality: string
@@ -221,6 +228,7 @@ export async function getPortalImagingReports(
     orderBy: { reportedAt: "desc" },
     take: 25,
     select: {
+      id: true,
       examName: true,
       modality: true,
       reportedAt: true,
@@ -232,6 +240,7 @@ export async function getPortalImagingReports(
   })
 
   return studies.map((study) => ({
+    studyId: study.id,
     orderNo: study.order.orderNo,
     examName: study.examName,
     modality: study.modality,

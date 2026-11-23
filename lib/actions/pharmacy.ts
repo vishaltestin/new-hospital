@@ -18,6 +18,7 @@ import { revalidatePath } from "next/cache"
 
 import { protectedAction } from "@/lib/rbac/guard"
 import { prisma } from "@/lib/prisma"
+import { isRouteCompatible } from "@/lib/pharmacy/routes"
 import { actionError, actionOk, fromZodError } from "@/lib/result"
 import { consumeSequence } from "@/lib/sequences"
 import {
@@ -30,6 +31,7 @@ import {
 } from "@/lib/validation/pharmacy"
 import { planAllocation, summarisePrescription } from "@/lib/pharmacy/stock"
 import { chargeForDispense } from "@/lib/billing/charges"
+import { withTx } from "@/lib/db/tx"
 
 function revalidatePharmacy(input: {
   patientId?: string
@@ -78,13 +80,24 @@ export const createPrescription = protectedAction<
   }
   const drugById = new Map(drugs.map((drug) => [drug.id, drug]))
 
+  // Safety: an injection cannot be "oral", a tablet cannot be "IV".
+  for (const item of data.items) {
+    const drug = drugById.get(item.drugId)!
+    if (!isRouteCompatible(drug.form, item.route)) {
+      return actionError(
+        `${drug.name} is a ${drug.form.toLowerCase()} and cannot be given by the ${item.route.toLowerCase()} route.`,
+        { code: "VALIDATION" }
+      )
+    }
+  }
+
   // The prescribing clinician's profile, for the printed prescription header.
   const doctorProfile = await prisma.doctorProfile.findUnique({
     where: { userId: context.userId },
     select: { id: true },
   })
 
-  const prescription = await prisma.$transaction(async (tx) => {
+  const prescription = await withTx(async (tx) => {
     const sequence = await consumeSequence(tx, "pharmacy.rx")
 
     const created = await tx.prescription.create({
@@ -299,7 +312,7 @@ export const dispensePrescription = protectedAction<
 
   const amount = plans.reduce((sum, plan) => sum + plan.quantity * plan.mrp, 0)
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await withTx(async (tx) => {
     const sequence = await consumeSequence(tx, "pharmacy.dispense")
 
     const dispense = await tx.dispense.create({
@@ -472,7 +485,7 @@ export const returnDispense = protectedAction<
     amount += line.quantity * Number(item.mrp)
   }
 
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     for (const line of data.items) {
       const item = itemById.get(line.dispenseItemId)!
       await tx.dispenseItem.update({
@@ -622,7 +635,7 @@ export const receiveBatch = protectedAction<
   })
   if (!drug) return actionError("Drug not found.", { code: "NOT_FOUND" })
 
-  const batch = await prisma.$transaction(async (tx) => {
+  const batch = await withTx(async (tx) => {
     const existing = await tx.drugBatch.findFirst({
       where: { drugId: drug.id, batchNo: data.batchNo },
       select: { id: true },
@@ -698,7 +711,7 @@ export const adjustStock = protectedAction<unknown, { balance: number }>(
       )
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
+    const updated = await withTx(async (tx) => {
       const saved = await tx.drugBatch.update({
         where: { id: batch.id },
         data: { quantity: { increment: data.quantity } },

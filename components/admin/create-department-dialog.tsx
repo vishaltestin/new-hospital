@@ -4,7 +4,7 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { useForm, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Loader2, Plus } from "lucide-react"
+import { Loader2, Pencil, Plus } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -34,12 +34,37 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form"
-import { createDepartment } from "@/lib/actions/admin"
+import { createDepartment, updateDepartment } from "@/lib/actions/admin"
 import { departmentSchema, type DepartmentInput } from "@/lib/validation/role"
 
-export function CreateDepartmentDialog({ facilityId }: { facilityId: string }) {
+export interface EditableDepartment {
+  id: string
+  name: string
+  code: string
+  type: DepartmentInput["type"]
+  description: string | null
+  location: string | null
+  phone: string | null
+  costCenter: string | null
+}
+
+export function CreateDepartmentDialog({
+  facilityId,
+  department,
+  open: controlledOpen,
+  onOpenChange,
+}: {
+  facilityId: string
+  /** When provided, the dialog edits this department instead of creating one. */
+  department?: EditableDepartment
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+}) {
   const router = useRouter()
-  const [open, setOpen] = useState(false)
+  const [internalOpen, setInternalOpen] = useState(false)
+  const open = controlledOpen ?? internalOpen
+  const setOpen = onOpenChange ?? setInternalOpen
+  const isEdit = Boolean(department)
   const [isPending, startTransition] = useTransition()
 
   const form = useForm<DepartmentInput>({
@@ -47,20 +72,22 @@ export function CreateDepartmentDialog({ facilityId }: { facilityId: string }) {
       departmentSchema
     ) as Resolver<DepartmentInput> as never,
     defaultValues: {
-      name: "",
-      code: "",
-      type: "CLINICAL",
-      description: "",
-      location: "",
-      phone: "",
-      costCenter: "",
+      name: department?.name ?? "",
+      code: department?.code ?? "",
+      type: department?.type ?? "CLINICAL",
+      description: department?.description ?? "",
+      location: department?.location ?? "",
+      phone: department?.phone ?? "",
+      costCenter: department?.costCenter ?? "",
       facilityId,
     },
   })
 
   function onSubmit(values: DepartmentInput) {
     startTransition(async () => {
-      const result = await createDepartment(values)
+      const result = department
+        ? await updateDepartment({ ...values, id: department.id })
+        : await createDepartment(values)
 
       if (!result.ok) {
         toast.error(result.error)
@@ -70,8 +97,8 @@ export function CreateDepartmentDialog({ facilityId }: { facilityId: string }) {
         return
       }
 
-      toast.success("Department created")
-      form.reset({ ...form.formState.defaultValues, facilityId })
+      toast.success(isEdit ? "Department updated" : "Department created")
+      if (!isEdit) form.reset({ ...form.formState.defaultValues, facilityId })
       setOpen(false)
       router.refresh()
     })
@@ -79,14 +106,16 @@ export function CreateDepartmentDialog({ facilityId }: { facilityId: string }) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button size="sm">
-          <Plus /> New department
-        </Button>
-      </DialogTrigger>
+      {isEdit ? null : (
+        <DialogTrigger asChild>
+          <Button size="sm">
+            <Plus /> New department
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Create department</DialogTitle>
+          <DialogTitle>{isEdit ? `Edit ${department?.name}` : "Create department"}</DialogTitle>
           <DialogDescription>
             Departments drive clinical assignment, data scoping and cost-centre
             reporting.
@@ -213,8 +242,14 @@ export function CreateDepartmentDialog({ facilityId }: { facilityId: string }) {
                 Cancel
               </Button>
               <Button type="submit" disabled={isPending}>
-                {isPending ? <Loader2 className="animate-spin" /> : <Plus />}
-                Create department
+                {isPending ? (
+                  <Loader2 className="animate-spin" />
+                ) : isEdit ? (
+                  <Pencil />
+                ) : (
+                  <Plus />
+                )}
+                {isEdit ? "Save changes" : "Create department"}
               </Button>
             </DialogFooter>
           </form>

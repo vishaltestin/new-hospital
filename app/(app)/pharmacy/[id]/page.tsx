@@ -1,12 +1,13 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, Pill, Stethoscope } from "lucide-react"
+import { ArrowLeft, Pill, Printer, Stethoscope } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { PageHeader } from "@/components/page-header"
+import { CancelPrescriptionButton } from "@/components/pharmacy/cancel-prescription-button"
 import { DispensePanel, ReturnDispenseButton } from "@/components/pharmacy/dispense-panel"
 import {
   ChargeStatusBadge,
@@ -60,11 +61,30 @@ export default async function PrescriptionPage({
           { label: prescription.prescriptionNo },
         ]}
         actions={
-          <Button asChild size="sm" variant="ghost">
-            <Link href="/pharmacy">
-              <ArrowLeft /> Worklist
-            </Link>
-          </Button>
+          <>
+            {!closed &&
+            context.can("prescription:create") &&
+            (prescription.prescribedBy?.id === context.userId ||
+              context.can("prescription:verify")) ? (
+              <CancelPrescriptionButton
+                prescriptionId={prescription.id}
+                prescriptionNo={prescription.prescriptionNo}
+                partiallyDispensed={prescription.items.some(
+                  (item) => item.dispensedQuantity > 0
+                )}
+              />
+            ) : null}
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/print/prescription/${prescription.id}`} target="_blank">
+                <Printer /> Print
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="ghost">
+              <Link href="/pharmacy">
+                <ArrowLeft /> Worklist
+              </Link>
+            </Button>
+          </>
         }
       />
 

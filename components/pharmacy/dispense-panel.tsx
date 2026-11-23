@@ -29,6 +29,9 @@ import { ExpiryBadge, ControlledBadge } from "@/components/pharmacy/status-badge
 import { dispensePrescription, returnDispense } from "@/lib/actions/pharmacy"
 import { formatCurrency } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
+import { dispenseSchema, dispenseReturnSchema } from "@/lib/validation/pharmacy"
 
 export interface DispenseLine {
   id: string
@@ -92,7 +95,12 @@ export function DispensePanel({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
-  const [notes, setNotes] = useState("")
+  const fm = useZodForm(dispenseSchema, {
+    defaultValues: {
+      notes: "",
+    },
+  })
+  const [notes, setNotes] = useField(fm, "notes")
 
   const outstanding = lines.filter((line) => line.dispensedQuantity < line.quantity)
   const [selection, setSelection] = useState<Record<string, { batchId: string; quantity: string }>>(
@@ -123,7 +131,7 @@ export function DispensePanel({
     (line) => (line.isControlled && !canControlled) || line.totalStock === 0
   )
 
-  function submit() {
+  const submit = fm.handleSubmit(() => {
     const allocations = outstanding
       .map((line) => {
         const chosen = selection[line.id]
@@ -142,7 +150,7 @@ export function DispensePanel({
         notes: notes.trim() || null,
       })
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(result.message ?? "Dispensed")
@@ -150,7 +158,7 @@ export function DispensePanel({
       setNotes("")
       router.refresh()
     })
-  }
+  })
 
   return (
     <>
@@ -291,6 +299,7 @@ export function DispensePanel({
                   onChange={(event) => setNotes(event.target.value)}
                   placeholder="Counselled on completing the course"
                 />
+                <FieldError control={fm.control} name="notes" />
               </div>
 
               <p className={cn("text-xs", blocked ? "text-destructive" : "text-muted-foreground")}>
@@ -336,7 +345,12 @@ export function ReturnDispenseButton({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
-  const [reason, setReason] = useState("")
+  const fm = useZodForm(dispenseReturnSchema, {
+    defaultValues: {
+      reason: "",
+    },
+  })
+  const [reason, setReason] = useField(fm, "reason")
   const [quantities, setQuantities] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       items
@@ -390,6 +404,7 @@ export function ReturnDispenseButton({
               onChange={(event) => setReason(event.target.value)}
               placeholder="Patient discharged, medication discontinued"
             />
+            <FieldError control={fm.control} name="reason" />
           </div>
         </div>
         <DialogFooter>
@@ -397,8 +412,8 @@ export function ReturnDispenseButton({
             Cancel
           </Button>
           <Button
-            disabled={isPending || reason.trim().length < 3}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await returnDispense({
                   dispenseId,
@@ -411,13 +426,13 @@ export function ReturnDispenseButton({
                     .filter((item) => item.quantity > 0),
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Returned")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <RotateCcw />}

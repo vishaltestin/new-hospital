@@ -94,7 +94,7 @@ export default async function IntegrationsPage() {
                     <Icon className="size-3" /> {meta.label}
                   </Badge>
                 </div>
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                <p className="text-[11px] text-muted-foreground">
                   {CATEGORY_LABEL[integration.category]}
                 </p>
               </CardHeader>

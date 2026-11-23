@@ -30,6 +30,7 @@ import {
   fleetStatusSchema,
   tripActionSchema,
 } from "@/lib/validation/operations"
+import { withTx } from "@/lib/db/tx"
 
 function revalidateAmbulance() {
   revalidatePath("/ambulance")
@@ -124,7 +125,7 @@ export const requestTrip = protectedAction<unknown, { id: string; tripNo: string
       })
     }
 
-    const trip = await prisma.$transaction(async (tx) => {
+    const trip = await withTx(async (tx) => {
       const sequence = await consumeSequence(tx as unknown as Tx, "ambulance.trip")
       return tx.ambulanceTrip.create({
         data: {
@@ -189,7 +190,7 @@ export const actOnTrip = protectedAction<
     if (trip.status !== "REQUESTED") {
       return actionError("Only a requested trip can be dispatched.", { code: "CONFLICT" })
     }
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.ambulanceTrip.update({
         where: { id: trip.id },
         data: { status: "DISPATCHED", dispatchedAt: now, driverId: data.driverId || undefined },
@@ -221,7 +222,7 @@ export const actOnTrip = protectedAction<
   }
 
   if (data.action === "CANCEL") {
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.ambulanceTrip.update({
         where: { id: trip.id },
         data: {
@@ -247,7 +248,7 @@ export const actOnTrip = protectedAction<
   }
 
   // COMPLETE — the fare is priced from the tariff master by vehicle class.
-  const charged = await prisma.$transaction(async (tx) => {
+  const charged = await withTx(async (tx) => {
     const tariff = await tx.serviceTariff.findFirst({
       where: {
         organizationId: trip.organizationId,

@@ -76,9 +76,19 @@ export function toAppError(error: unknown): AppError {
         )
       case "P2025":
         return new NotFoundError()
+      case "P2039":
       case "P2034":
         return new ConflictError(
           "The record was modified concurrently. Please retry."
+        )
+      case "P2028":
+      case "P1001":
+      case "P1008":
+      case "P2024":
+        // Pool exhausted, transaction could not start in time, or DB unreachable.
+        return new AppError(
+          "The system is busy right now. Please try again in a moment.",
+          { code: "UNAVAILABLE", status: 503 }
         )
       default:
         return new AppError("Database request failed.", { status: 500 })
@@ -98,8 +108,9 @@ export function toAppError(error: unknown): AppError {
 export function toActionFailure(error: unknown) {
   const appError = toAppError(error)
 
-  if (!appError.expose) {
-    console.error("[action] unhandled error", error)
+  if (!appError.expose || appError.status >= 500) {
+    const code = (error as { code?: string }).code
+    console.error(`[action] ${code ?? "unhandled"} error:`, error instanceof Error ? error.message : error)
   }
 
   return {

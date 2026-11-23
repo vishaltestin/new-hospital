@@ -29,6 +29,9 @@ import {
   type PickedPatient,
 } from "@/components/patients/patient-picker"
 import { issueWalkInToken } from "@/lib/actions/opd"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
+import { issueTokenSchema } from "@/lib/validation/appointment"
 
 export function WalkInTokenDialog({
   doctors,
@@ -41,11 +44,18 @@ export function WalkInTokenDialog({
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [patient, setPatient] = useState<PickedPatient | null>(null)
-  const [doctorId, setDoctorId] = useState(defaultDoctorId ?? "")
-  const [priority, setPriority] = useState("0")
-  const [notes, setNotes] = useState("")
+  const fm = useZodForm(issueTokenSchema, {
+    defaultValues: {
+      doctorProfileId: defaultDoctorId ?? "",
+      priority: "0",
+      notes: "",
+    },
+  })
+  const [doctorId, setDoctorId] = useField(fm, "doctorProfileId")
+  const [priority, setPriority] = useField(fm, "priority")
+  const [notes, setNotes] = useField(fm, "notes")
 
-  function submit() {
+  const submit = fm.handleSubmit(() => {
     if (!patient || !doctorId) {
       toast.error("Choose a patient and a doctor.")
       return
@@ -60,7 +70,7 @@ export function WalkInTokenDialog({
       })
 
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
 
@@ -70,7 +80,7 @@ export function WalkInTokenDialog({
       setOpen(false)
       router.refresh()
     })
-  }
+  })
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -109,6 +119,7 @@ export function WalkInTokenDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="doctorProfileId" />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -125,6 +136,7 @@ export function WalkInTokenDialog({
                   <SelectItem value="9">Emergency</SelectItem>
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="priority" />
             </div>
             <div className="space-y-2">
               <Label htmlFor="token-notes">Note</Label>
@@ -134,6 +146,7 @@ export function WalkInTokenDialog({
                 onChange={(event) => setNotes(event.target.value)}
                 placeholder="Optional"
               />
+              <FieldError control={fm.control} name="notes" />
             </div>
           </div>
         </div>
@@ -143,7 +156,7 @@ export function WalkInTokenDialog({
             Cancel
           </Button>
           <Button
-            disabled={isPending || !patient || !doctorId}
+            disabled={isPending || !patient}
             onClick={submit}
           >
             {isPending ? <Loader2 className="animate-spin" /> : <TicketPlus />}

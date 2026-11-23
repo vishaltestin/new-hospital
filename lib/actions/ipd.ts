@@ -31,6 +31,7 @@ import {
   type WardInput,
 } from "@/lib/validation/clinical"
 import { dateOnlyUtc, todayISO } from "@/lib/time/zone"
+import { withTx } from "@/lib/db/tx"
 
 function revalidateIpd(admissionId?: string) {
   revalidatePath("/ipd")
@@ -93,8 +94,19 @@ export const admitPatient = protectedAction<
   }
 
   try {
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await withTx(async (tx) => {
+      // Reserved first, so admissions queue up and the re-check below sees a
+      // stay opened a moment ago at another nursing station.
       const sequence = await consumeSequence(tx, "ipd.admission")
+      const openStay = await tx.admission.findFirst({
+        where: { patientId: patient.id, status: "ADMITTED" },
+        select: { admissionNo: true },
+      })
+      if (openStay) {
+        throw new ConflictError(
+          `${patient.firstName} ${patient.lastName} was just admitted (${openStay.admissionNo}) from another station.`
+        )
+      }
 
       const admission = await tx.admission.create({
         data: {
@@ -221,7 +233,7 @@ export const transferBed = protectedAction<
   }
 
   try {
-    const bed = await prisma.$transaction(async (tx) => {
+    const bed = await withTx(async (tx) => {
       await loadAllocatableBed(tx, parsed.data.bedId)
       return assignBed(tx, {
         admissionId: admission.id,
@@ -288,7 +300,7 @@ export const dischargePatient = protectedAction<
   const now = new Date()
 
   try {
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.admission.update({
         where: { id: admission.id },
         data: {

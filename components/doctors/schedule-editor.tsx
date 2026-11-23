@@ -26,6 +26,9 @@ import {
   removeScheduleException,
 } from "@/lib/actions/doctors"
 import { formatDateISO, formatMinutes, WEEKDAY_LABELS } from "@/lib/time/zone"
+import { FieldError } from "@/components/forms/field-error"
+import { useField, useZodForm } from "@/lib/forms/use-zod-form"
+import { doctorScheduleSchema } from "@/lib/validation/appointment"
 
 export interface ScheduleRow {
   id: string
@@ -65,12 +68,22 @@ export function ScheduleEditor({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
 
-  const [dayOfWeek, setDayOfWeek] = useState("1")
-  const [startTime, setStartTime] = useState("09:00")
-  const [endTime, setEndTime] = useState("13:00")
-  const [slotMinutes, setSlotMinutes] = useState("15")
-  const [maxPatients, setMaxPatients] = useState("1")
-  const [room, setRoom] = useState("")
+  const fm = useZodForm(doctorScheduleSchema, {
+    defaultValues: {
+      dayOfWeek: "1",
+      startTime: "09:00",
+      endTime: "13:00",
+      slotMinutes: "15",
+      maxPatients: "1",
+      room: "",
+    },
+  })
+  const [dayOfWeek, setDayOfWeek] = useField(fm, "dayOfWeek")
+  const [startTime, setStartTime] = useField(fm, "startTime")
+  const [endTime, setEndTime] = useField(fm, "endTime")
+  const [slotMinutes, setSlotMinutes] = useField(fm, "slotMinutes")
+  const [maxPatients, setMaxPatients] = useField(fm, "maxPatients")
+  const [room, setRoom] = useField(fm, "room")
 
   const [exceptionDate, setExceptionDate] = useState(todayISO)
   const [exceptionType, setExceptionType] = useState<
@@ -190,6 +203,7 @@ export function ScheduleEditor({
                       ))}
                     </SelectContent>
                   </Select>
+                  <FieldError control={fm.control} name="dayOfWeek" />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs">Start</Label>
@@ -198,6 +212,7 @@ export function ScheduleEditor({
                     value={startTime}
                     onChange={(event) => setStartTime(event.target.value)}
                   />
+                  <FieldError control={fm.control} name="startTime" />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs">End</Label>
@@ -206,6 +221,7 @@ export function ScheduleEditor({
                     value={endTime}
                     onChange={(event) => setEndTime(event.target.value)}
                   />
+                  <FieldError control={fm.control} name="endTime" />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs">Slot (min)</Label>
@@ -216,6 +232,7 @@ export function ScheduleEditor({
                     value={slotMinutes}
                     onChange={(event) => setSlotMinutes(event.target.value)}
                   />
+                  <FieldError control={fm.control} name="slotMinutes" />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs">Per slot</Label>
@@ -226,6 +243,7 @@ export function ScheduleEditor({
                     value={maxPatients}
                     onChange={(event) => setMaxPatients(event.target.value)}
                   />
+                  <FieldError control={fm.control} name="maxPatients" />
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs">Room</Label>
@@ -234,12 +252,13 @@ export function ScheduleEditor({
                     onChange={(event) => setRoom(event.target.value)}
                     placeholder="OPD-4"
                   />
+                  <FieldError control={fm.control} name="room" />
                 </div>
               </div>
               <Button
                 size="sm"
                 disabled={isPending}
-                onClick={() =>
+                onClick={fm.handleSubmit(() =>
                   run(async () => {
                     const result = await createDoctorSchedule({
                       doctorProfileId,
@@ -252,7 +271,7 @@ export function ScheduleEditor({
                     })
                     if (result.ok) setRoom("")
                     return result
-                  })
+                  }))
                 }
               >
                 {isPending ? <Loader2 className="animate-spin" /> : <Plus />}

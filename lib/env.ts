@@ -15,7 +15,7 @@ const schema = z.object({
     .optional()
     .transform((value) => value === "true"),
   AUTH_URL: z.string().url().optional(),
-  NEXT_PUBLIC_APP_NAME: z.string().default("Meridian HMS"),
+  NEXT_PUBLIC_APP_NAME: z.string().default("DigitalFueled HMS"),
 })
 
 const parsed = schema.safeParse(process.env)

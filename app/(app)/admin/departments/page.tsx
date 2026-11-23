@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { PageHeader } from "@/components/page-header"
 import { CreateDepartmentDialog } from "@/components/admin/create-department-dialog"
+import { DepartmentActions } from "@/components/admin/department-actions"
 import { requirePermission } from "@/lib/rbac/guard"
 import { listDepartments } from "@/lib/queries/admin"
 
@@ -23,6 +24,7 @@ export default async function DepartmentsPage() {
     nextPath: "/admin/departments",
   })
   const departments = await listDepartments(context)
+  const canManage = context.can("department:manage")
 
   const grouped = Object.entries(
     departments.reduce<Record<string, typeof departments>>(
@@ -65,18 +67,36 @@ export default async function DepartmentsPage() {
             <h2 className="text-sm font-medium">{TYPE_BADGE[type] ?? type}</h2>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {items.map((department) => (
-                <Card key={department.id}>
+                <Card key={department.id} className={department.isActive ? undefined : "opacity-60"}>
                   <CardHeader className="pb-2">
                     <div className="flex items-start justify-between gap-2">
                       <CardTitle className="text-sm font-medium">
                         {department.name}
                       </CardTitle>
-                      <Badge
-                        variant="outline"
-                        className="font-mono text-[10px] font-normal"
-                      >
-                        {department.code}
-                      </Badge>
+                      <div className="flex items-center gap-1">
+                        <Badge
+                          variant="outline"
+                          className="font-mono text-[10px] font-normal"
+                        >
+                          {department.code}
+                        </Badge>
+                        {canManage && context.facilityId ? (
+                          <DepartmentActions
+                            facilityId={context.facilityId}
+                            isActive={department.isActive}
+                            department={{
+                              id: department.id,
+                              name: department.name,
+                              code: department.code,
+                              type: department.type,
+                              description: department.description,
+                              location: department.location,
+                              phone: department.phone,
+                              costCenter: department.costCenter,
+                            }}
+                          />
+                        ) : null}
+                      </div>
                     </div>
                     <p className="line-clamp-2 min-h-8 text-xs text-muted-foreground">
                       {department.description ?? "No description."}

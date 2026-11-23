@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, Receipt, ShieldCheck } from "lucide-react"
+import { ArrowLeft, Printer, Receipt, ShieldCheck } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -31,12 +31,19 @@ import { listPolicies, getPatientLedger } from "@/lib/queries/billing"
 import { logPhiView } from "@/lib/audit/phi"
 import { gstSplit, toNumber } from "@/lib/billing/money"
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/format"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Invoice" }
 export const dynamic = "force-dynamic"
 
-export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
-  const context = await requirePermission("billing:read", { nextPath: "/billing" })
+export default async function InvoicePage({
+  params,
+}: {
+  params: Promise<{ id: string }>
+}) {
+  const context = await requirePermission("billing:read", {
+    nextPath: "/billing",
+  })
   const { id } = await params
 
   const invoice = await getInvoice(context, id)
@@ -60,7 +67,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
   const tax = gstSplit(toNumber(invoice.taxAmount))
   const advances = ledger.payments
-    .filter((payment) => payment.isAdvance && toNumber(payment.unappliedAmount) > 0)
+    .filter(
+      (payment) => payment.isAdvance && toNumber(payment.unappliedAmount) > 0
+    )
     .map((payment) => ({
       id: payment.id,
       paymentNo: payment.paymentNo,
@@ -86,6 +95,11 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             <Button asChild size="sm" variant="ghost">
               <Link href="/billing">
                 <ArrowLeft /> Worklist
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/print/invoice/${invoice.id}`} target="_blank">
+                <Printer /> {invoice.status === "DRAFT" ? "Preview" : "Print"}
               </Link>
             </Button>
             {invoice.status === "DRAFT" ? (
@@ -119,54 +133,47 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               </div>
             </CardHeader>
             <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead className="text-muted-foreground">
-                    <tr>
-                      <th className="py-1.5 text-left font-medium">Description</th>
-                      <th className="py-1.5 text-left font-medium">Type</th>
-                      <th className="py-1.5 text-right font-medium">Qty</th>
-                      <th className="py-1.5 text-right font-medium">Rate</th>
-                      <th className="py-1.5 text-right font-medium">Tax</th>
-                      <th className="py-1.5 text-right font-medium">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {invoice.items.map((item) => (
-                      <tr key={item.id}>
-                        <td className="py-1.5">
-                          {item.description}
-                          <span className="text-muted-foreground block text-[10px]">
-                            {formatDate(item.serviceDate)}
-                          </span>
-                        </td>
-                        <td className="py-1.5">
-                          <ChargeSourceBadge source={item.sourceType} />
-                        </td>
-                        <td className="py-1.5 text-right tabular-nums">
-                          {toNumber(item.quantity)}
-                        </td>
-                        <td className="py-1.5 text-right tabular-nums">
-                          {money(item.unitPrice)}
-                        </td>
-                        <td className="text-muted-foreground py-1.5 text-right tabular-nums">
-                          {toNumber(item.taxRate)}%
-                        </td>
-                        <td className="py-1.5 text-right font-medium tabular-nums">
-                          {money(item.lineTotal)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataGrid
+                columns={[
+                  { id: "description", header: "Description", wrap: true },
+                  { id: "type", header: "Type" },
+                  { id: "qty", header: "Qty", align: "right" },
+                  { id: "rate", header: "Rate", align: "right" },
+                  { id: "tax", header: "Tax", align: "right" },
+                  { id: "amount", header: "Amount", align: "right" },
+                ]}
+                rows={invoice.items.map((item) => ({
+                  id: String(item.id),
+                  cells: {
+                    description: (
+                      <>
+                        {item.description}
+                        <span className="block text-[10px] text-muted-foreground">
+                          {formatDate(item.serviceDate)}
+                        </span>
+                      </>
+                    ),
+                    type: (
+                      <>
+                        <ChargeSourceBadge source={item.sourceType} />
+                      </>
+                    ),
+                    qty: <>{toNumber(item.quantity)}</>,
+                    rate: <>{money(item.unitPrice)}</>,
+                    tax: <>{toNumber(item.taxRate)}%</>,
+                    amount: <>{money(item.lineTotal)}</>,
+                  },
+                }))}
+              />
 
               <div className="mt-3 space-y-1 border-t pt-3 text-xs">
                 <Row label="Subtotal" value={money(invoice.subtotal)} />
                 {toNumber(invoice.discountAmount) > 0 ? (
                   <Row
                     label={`Discount${
-                      invoice.discountType === "PERCENT" ? ` (${toNumber(invoice.discountValue)}%)` : ""
+                      invoice.discountType === "PERCENT"
+                        ? ` (${toNumber(invoice.discountValue)}%)`
+                        : ""
                     }`}
                     value={`− ${money(invoice.discountAmount)}`}
                     hint={invoice.discountReason ?? undefined}
@@ -179,21 +186,37 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                   </>
                 ) : null}
                 {toNumber(invoice.roundOff) !== 0 ? (
-                  <Row label="Round off" value={money(invoice.roundOff)} muted />
+                  <Row
+                    label="Round off"
+                    value={money(invoice.roundOff)}
+                    muted
+                  />
                 ) : null}
                 <Row label="Total" value={money(invoice.totalAmount)} strong />
                 <Row label="Received" value={money(invoice.paidAmount)} muted />
                 {toNumber(invoice.insuranceAmount) > 0 ? (
-                  <Row label="Insurer share" value={money(invoice.insuranceAmount)} muted />
+                  <Row
+                    label="Insurer share"
+                    value={money(invoice.insuranceAmount)}
+                    muted
+                  />
                 ) : null}
-                <Row label="Balance" value={money(invoice.balanceAmount)} strong />
+                <Row
+                  label="Balance"
+                  value={money(invoice.balanceAmount)}
+                  strong
+                />
               </div>
 
               <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-3">
                 {context.can("billing:discount") && open ? (
                   <ApplyDiscountButton
                     invoiceId={invoice.id}
-                    gross={toNumber(invoice.subtotal) - toNumber(invoice.discountAmount) + toNumber(invoice.taxAmount)}
+                    gross={
+                      toNumber(invoice.subtotal) -
+                      toNumber(invoice.discountAmount) +
+                      toNumber(invoice.taxAmount)
+                    }
                     canApprove={context.can("billing:approve")}
                     currency={currency}
                     locale={locale}
@@ -220,7 +243,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                     locale={locale}
                   />
                 ) : null}
-                <VoidInvoiceButton invoiceId={invoice.id} canVoid={context.can("billing:void")} />
+                <VoidInvoiceButton
+                  invoiceId={invoice.id}
+                  canVoid={context.can("billing:void")}
+                />
               </div>
             </CardContent>
           </Card>
@@ -231,20 +257,28 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             </CardHeader>
             <CardContent className="space-y-1.5">
               {invoice.allocations.length === 0 ? (
-                <p className="text-muted-foreground text-xs">Nothing received yet.</p>
+                <p className="text-xs text-muted-foreground">
+                  Nothing received yet.
+                </p>
               ) : (
                 invoice.allocations.map((allocation) => (
                   <div
                     key={allocation.id}
                     className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-xs"
                   >
-                    <span className="font-mono text-[11px]">{allocation.payment.paymentNo}</span>
+                    <span className="font-mono text-[11px]">
+                      {allocation.payment.paymentNo}
+                    </span>
                     <PaymentMethodTag method={allocation.payment.method} />
                     {allocation.payment.isAdvance ? (
-                      <span className="text-muted-foreground text-[10px]">advance applied</span>
+                      <span className="text-[10px] text-muted-foreground">
+                        advance applied
+                      </span>
                     ) : null}
-                    <span className="ml-auto tabular-nums">{money(allocation.amount)}</span>
-                    <span className="text-muted-foreground text-[10px]">
+                    <span className="ml-auto tabular-nums">
+                      {money(allocation.amount)}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">
                       {formatDateTime(allocation.payment.receivedAt)}
                     </span>
                     {context.can("payment:refund") ? (
@@ -282,7 +316,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                       {claim.claimNo}
                     </Link>
                     <ClaimStatusBadge status={claim.status} />
-                    <span className="text-muted-foreground text-[10px]">
+                    <span className="text-[10px] text-muted-foreground">
                       {claim.policy?.insurerName ?? "No policy"}
                       {claim.policy ? ` · ${claim.policy.policyNo}` : ""}
                     </span>
@@ -314,8 +348,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               >
                 {invoice.patient.firstName} {invoice.patient.lastName}
               </Link>
-              <p className="text-muted-foreground font-mono text-[10px]">{invoice.patient.mrn}</p>
-              <p className="text-muted-foreground">{invoice.patient.phone ?? "No phone"}</p>
+              <p className="font-mono text-[10px] text-muted-foreground">
+                {invoice.patient.mrn}
+              </p>
+              <p className="text-muted-foreground">
+                {invoice.patient.phone ?? "No phone"}
+              </p>
               {invoice.encounter ? (
                 <Link
                   href={`/encounters/${invoice.encounter.id}`}
@@ -330,7 +368,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                   className="block text-[11px] hover:underline"
                 >
                   Stay {invoice.admission.admissionNo}
-                  {invoice.admission.ward ? ` · ${invoice.admission.ward.name}` : ""}
+                  {invoice.admission.ward
+                    ? ` · ${invoice.admission.ward.name}`
+                    : ""}
                 </Link>
               ) : null}
             </CardContent>
@@ -343,19 +383,29 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             <CardContent className="space-y-1 text-xs">
               <p className="flex justify-between gap-2">
                 <span className="text-muted-foreground">Unbilled charges</span>
-                <span className="tabular-nums">{money(ledger.unbilledAmount)}</span>
+                <span className="tabular-nums">
+                  {money(ledger.unbilledAmount)}
+                </span>
               </p>
               <p className="flex justify-between gap-2">
                 <span className="text-muted-foreground">Advance available</span>
-                <span className="tabular-nums">{money(ledger.advanceAvailable)}</span>
+                <span className="tabular-nums">
+                  {money(ledger.advanceAvailable)}
+                </span>
               </p>
               <p className="flex justify-between gap-2">
-                <span className="text-muted-foreground">Outstanding across bills</span>
-                <span className="tabular-nums">{money(ledger.outstanding)}</span>
+                <span className="text-muted-foreground">
+                  Outstanding across bills
+                </span>
+                <span className="tabular-nums">
+                  {money(ledger.outstanding)}
+                </span>
               </p>
               {ledger.unbilledCount > 0 && context.can("billing:create") ? (
                 <Button asChild size="xs" variant="outline" className="mt-1">
-                  <Link href={`/billing/charges?patientId=${invoice.patient.id}`}>
+                  <Link
+                    href={`/billing/charges?patientId=${invoice.patient.id}`}
+                  >
                     Bill unbilled charges
                   </Link>
                 </Button>
@@ -370,11 +420,16 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               </CardHeader>
               <CardContent className="space-y-1 text-xs">
                 {invoice.refunds.map((refund) => (
-                  <div key={refund.id} className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[11px]">{refund.refundNo}</span>
+                  <div
+                    key={refund.id}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <span className="font-mono text-[11px]">
+                      {refund.refundNo}
+                    </span>
                     <RefundStatusBadge status={refund.status} />
                     <span className="tabular-nums">{money(refund.amount)}</span>
-                    <p className="text-muted-foreground w-full truncate text-[10px]">
+                    <p className="w-full truncate text-[10px] text-muted-foreground">
                       {refund.reason}
                     </p>
                     {context.can("billing:approve") ? (
@@ -396,18 +451,24 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium">Audit</CardTitle>
             </CardHeader>
-            <CardContent className="text-muted-foreground space-y-1 text-[11px]">
+            <CardContent className="space-y-1 text-[11px] text-muted-foreground">
               <p>Raised {formatDateTime(invoice.createdAt)}</p>
               <p>{invoice.createdBy ? `by ${invoice.createdBy.name}` : "—"}</p>
-              {invoice.issuedAt ? <p>Issued {formatDateTime(invoice.issuedAt)}</p> : null}
+              {invoice.issuedAt ? (
+                <p>Issued {formatDateTime(invoice.issuedAt)}</p>
+              ) : null}
               {invoice.discountApprovedBy ? (
                 <p>
                   Discount approved by {invoice.discountApprovedBy.name} on{" "}
-                  {invoice.discountApprovedAt ? formatDateTime(invoice.discountApprovedAt) : "—"}
+                  {invoice.discountApprovedAt
+                    ? formatDateTime(invoice.discountApprovedAt)
+                    : "—"}
                 </p>
               ) : null}
               {invoice.cancelledReason ? (
-                <p className="text-destructive">Cancelled: {invoice.cancelledReason}</p>
+                <p className="text-destructive">
+                  Cancelled: {invoice.cancelledReason}
+                </p>
               ) : null}
             </CardContent>
           </Card>
@@ -434,9 +495,15 @@ function Row({
     <p className="flex items-baseline justify-between gap-2">
       <span className={muted ? "text-muted-foreground" : ""}>
         {label}
-        {hint ? <span className="text-muted-foreground block text-[10px]">{hint}</span> : null}
+        {hint ? (
+          <span className="block text-[10px] text-muted-foreground">
+            {hint}
+          </span>
+        ) : null}
       </span>
-      <span className={`tabular-nums ${strong ? "text-sm font-medium" : ""}`}>{value}</span>
+      <span className={`tabular-nums ${strong ? "text-sm font-medium" : ""}`}>
+        {value}
+      </span>
     </p>
   )
 }

@@ -7,17 +7,14 @@ import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { requirePermission } from "@/lib/rbac/guard"
-import { listIssues, listMovements, listStoreLocations } from "@/lib/queries/inventory"
+import {
+  listIssues,
+  listMovements,
+  listStoreLocations,
+} from "@/lib/queries/inventory"
 import { formatCurrency, formatDateTime, titleCase } from "@/lib/format"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Stock ledger" }
 export const dynamic = "force-dynamic"
@@ -29,12 +26,17 @@ export default async function StockLedgerPage({
 }: {
   searchParams: Promise<{ locationId?: string; type?: string; q?: string }>
 }) {
-  const context = await requirePermission("inventory:read", { nextPath: "/inventory/movements" })
+  const context = await requirePermission("inventory:read", {
+    nextPath: "/inventory/movements",
+  })
   const params = await searchParams
 
   const [locations, movements, issues] = await Promise.all([
     listStoreLocations(context),
-    listMovements(context, { locationId: params.locationId, type: params.type }),
+    listMovements(context, {
+      locationId: params.locationId,
+      type: params.type,
+    }),
     listIssues(context, { locationId: params.locationId }),
   ])
 
@@ -74,19 +76,34 @@ export default async function StockLedgerPage({
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label="Movements shown" value={filtered.length} icon={ArrowRightLeft} />
-        <StatCard label="Units received" value={received} hint="receipts and returns" />
-        <StatCard label="Units issued" value={issued} hint={`${issues.length} issue notes`} />
+        <StatCard
+          label="Movements shown"
+          value={filtered.length}
+          icon={ArrowRightLeft}
+        />
+        <StatCard
+          label="Units received"
+          value={received}
+          hint="receipts and returns"
+        />
+        <StatCard
+          label="Units issued"
+          value={issued}
+          hint={`${issues.length} issue notes`}
+        />
       </div>
 
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <CardTitle className="text-sm">Movements</CardTitle>
-          <form className="flex items-center gap-2" action="/inventory/movements">
+          <form
+            className="flex items-center gap-2"
+            action="/inventory/movements"
+          >
             <select
               name="locationId"
               defaultValue={params.locationId ?? ""}
-              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              className="h-7 rounded-md border border-input bg-background px-2 text-xs"
             >
               <option value="">All stores</option>
               {locations.map((location) => (
@@ -98,14 +115,16 @@ export default async function StockLedgerPage({
             <select
               name="type"
               defaultValue={params.type ?? ""}
-              className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+              className="h-7 rounded-md border border-input bg-background px-2 text-xs"
             >
               <option value="">All types</option>
-              {["RECEIPT", "ISSUE", "RETURN", "ADJUSTMENT", "WASTAGE"].map((type) => (
-                <option key={type} value={type}>
-                  {titleCase(type)}
-                </option>
-              ))}
+              {["RECEIPT", "ISSUE", "RETURN", "ADJUSTMENT", "WASTAGE"].map(
+                (type) => (
+                  <option key={type} value={type}>
+                    {titleCase(type)}
+                  </option>
+                )
+              )}
             </select>
             <Input
               name="q"
@@ -120,62 +139,55 @@ export default async function StockLedgerPage({
         </CardHeader>
         <CardContent className="p-0">
           {filtered.length === 0 ? (
-            <p className="text-muted-foreground p-6 text-center text-sm">
+            <p className="p-6 text-center text-sm text-muted-foreground">
               No movements match this filter.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>When</TableHead>
-                  <TableHead>Item</TableHead>
-                  <TableHead>Store</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead className="text-right">Quantity</TableHead>
-                  <TableHead className="text-right">Balance</TableHead>
-                  <TableHead>Reference</TableHead>
-                  <TableHead>By</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((movement) => (
-                  <TableRow key={movement.id}>
-                    <TableCell className="text-muted-foreground text-[11px] whitespace-nowrap">
-                      {formatDateTime(movement.createdAt)}
-                    </TableCell>
-                    <TableCell>
+            <DataGrid
+              bare
+              searchable={false}
+              columns={[
+                { id: "when", header: "When" },
+                { id: "item", header: "Item", wrap: true },
+                { id: "store", header: "Store" },
+                { id: "type", header: "Type" },
+                { id: "quantity", header: "Quantity", align: "right" },
+                { id: "balance", header: "Balance", align: "right" },
+                { id: "reference", header: "Reference", wrap: true },
+                { id: "by", header: "By" },
+              ]}
+              rows={filtered.map((movement) => ({
+                id: String(movement.id),
+                cells: {
+                  when: <>{formatDateTime(movement.createdAt)}</>,
+                  item: (
+                    <>
                       <p className="text-sm">{movement.item.name}</p>
-                      <p className="text-muted-foreground font-mono text-[11px]">
+                      <p className="font-mono text-[11px] text-muted-foreground">
                         {movement.item.code}
                       </p>
-                    </TableCell>
-                    <TableCell className="text-xs">{movement.location.name}</TableCell>
-                    <TableCell className="text-xs">{titleCase(movement.type)}</TableCell>
-                    <TableCell
-                      className={
-                        INCOMING.has(movement.type)
-                          ? "text-right tabular-nums text-emerald-600 dark:text-emerald-400"
-                          : movement.type === "ADJUSTMENT"
-                            ? "text-right tabular-nums"
-                            : "text-destructive text-right tabular-nums"
-                      }
-                    >
+                    </>
+                  ),
+                  store: <>{movement.location.name}</>,
+                  type: <>{titleCase(movement.type)}</>,
+                  quantity: (
+                    <>
                       {movement.type === "ADJUSTMENT"
                         ? movement.quantity
                         : `${INCOMING.has(movement.type) ? "+" : "−"}${movement.quantity}`}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{movement.balanceAfter}</TableCell>
-                    <TableCell className="text-muted-foreground text-[11px]">
+                    </>
+                  ),
+                  balance: <>{movement.balanceAfter}</>,
+                  reference: (
+                    <>
                       {movement.referenceType ?? "—"}
                       {movement.notes ? ` · ${movement.notes}` : ""}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-[11px]">
-                      {movement.performedBy?.name ?? "system"}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                    </>
+                  ),
+                  by: <>{movement.performedBy?.name ?? "system"}</>,
+                },
+              }))}
+            />
           )}
         </CardContent>
       </Card>
@@ -186,7 +198,9 @@ export default async function StockLedgerPage({
         </CardHeader>
         <CardContent className="space-y-3">
           {issues.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No stock has been issued yet.</p>
+            <p className="text-sm text-muted-foreground">
+              No stock has been issued yet.
+            </p>
           ) : (
             issues.slice(0, 10).map((issue) => {
               const value = issue.lines.reduce(
@@ -198,12 +212,14 @@ export default async function StockLedgerPage({
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="font-mono text-xs">{issue.issueNo}</p>
-                      <p className="text-muted-foreground text-[11px]">
-                        {issue.ward ? issue.ward.name : "Central store"}{" "}
-                        · {formatDateTime(issue.createdAt)}
+                      <p className="text-[11px] text-muted-foreground">
+                        {issue.ward ? issue.ward.name : "Central store"} ·{" "}
+                        {formatDateTime(issue.createdAt)}
                       </p>
                     </div>
-                    <span className="text-xs tabular-nums">{formatCurrency(value)}</span>
+                    <span className="text-xs tabular-nums">
+                      {formatCurrency(value)}
+                    </span>
                   </div>
                   <ul className="mt-2 space-y-0.5 text-[11px]">
                     {issue.lines.map((line, index) => (
@@ -212,7 +228,9 @@ export default async function StockLedgerPage({
                           {line.item.name} × {line.quantity} {line.item.unit}
                         </span>
                         <span className="text-muted-foreground tabular-nums">
-                          {formatCurrency(Number(line.item.unitCost) * line.quantity)}
+                          {formatCurrency(
+                            Number(line.item.unitCost) * line.quantity
+                          )}
                         </span>
                       </li>
                     ))}

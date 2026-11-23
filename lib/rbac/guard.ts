@@ -10,6 +10,7 @@ import {
   UnauthenticatedError,
   toActionFailure,
 } from "@/lib/errors"
+import { lockKeysFrom, withEntityLocks } from "@/lib/db/entity-lock"
 
 /**
  * Server-component guard: requires a session, redirecting to /login with a
@@ -21,9 +22,12 @@ export async function requireSession(
   const context = await getSessionContext()
 
   if (!context) {
+    // The proxy already turned away requests with no session cookie, so
+    // reaching here means the cookie exists but is no longer valid. `reason`
+    // tells the proxy to clear it (and the login page to say why).
     const target = nextPath
-      ? `/login?callbackUrl=${encodeURIComponent(nextPath)}`
-      : "/login"
+      ? `/login?reason=expired&callbackUrl=${encodeURIComponent(nextPath)}`
+      : "/login?reason=expired"
     redirect(target)
   }
 
@@ -156,7 +160,9 @@ function guardedAction<TInput, TOutput>(
           departmentId: context.departmentId,
           ...meta,
         },
-        () => handler(context, input)
+        // Serialise concurrent submissions that touch the same records, so
+        // every state check inside the handler sees committed reality.
+        () => withEntityLocks(lockKeysFrom(input), () => handler(context, input))
       )
     } catch (error) {
       return toActionFailure(error)

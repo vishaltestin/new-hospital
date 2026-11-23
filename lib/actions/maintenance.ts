@@ -27,6 +27,7 @@ import {
   maintenanceActionSchema,
   maintenanceRequestSchema,
 } from "@/lib/validation/operations"
+import { withTx } from "@/lib/db/tx"
 
 function revalidateMaintenance() {
   revalidatePath("/maintenance")
@@ -109,7 +110,7 @@ export const reportMaintenanceIssue = protectedAction<
     : null
   if (data.assetId && !asset) return actionError("Asset not found.", { code: "NOT_FOUND" })
 
-  const request = await prisma.$transaction(async (tx) => {
+  const request = await withTx(async (tx) => {
     const sequence = await consumeSequence(tx as never, "maintenance.request")
     const created = await tx.maintenanceRequest.create({
       data: {
@@ -198,7 +199,7 @@ export const actOnMaintenanceRequest = protectedAction<
     if (request.status !== "TRIAGED" && request.status !== "ON_HOLD" && request.status !== "REPORTED") {
       return actionError("This job cannot be started from its current state.", { code: "CONFLICT" })
     }
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.maintenanceRequest.update({
         where: { id: request.id },
         data: {
@@ -245,7 +246,7 @@ export const actOnMaintenanceRequest = protectedAction<
     const startedAt = request.startedAt ?? now
     const downtime = downtimeMinutes({ startedAt, resolvedAt: now })
 
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.maintenanceRequest.update({
         where: { id: request.id },
         data: {
@@ -297,7 +298,7 @@ export const actOnMaintenanceRequest = protectedAction<
   }
 
   // CANCEL — the fault was not real, or was fixed by a restart.
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     await tx.maintenanceRequest.update({
       where: { id: request.id },
       data: {

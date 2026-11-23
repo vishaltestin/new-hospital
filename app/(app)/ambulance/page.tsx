@@ -1,19 +1,17 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Ambulance as AmbulanceIcon, Fuel, Navigation, Road, Siren } from "lucide-react"
+import {
+  Ambulance as AmbulanceIcon,
+  Fuel,
+  Navigation,
+  Road,
+  Siren,
+} from "lucide-react"
 
 import { PageHeader } from "@/components/page-header"
 import { StatCard } from "@/components/stat-card"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import {
   FleetStatusButton,
   RequestTripDialog,
@@ -35,6 +33,7 @@ import {
 } from "@/lib/queries/ambulance"
 import { TRIP_PURPOSE_LABELS } from "@/lib/validation/operations"
 import { formatCurrency, formatDateTime, formatDate } from "@/lib/format"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Ambulance fleet" }
 export const dynamic = "force-dynamic"
@@ -44,7 +43,9 @@ export default async function AmbulancePage({
 }: {
   searchParams: Promise<{ status?: string }>
 }) {
-  const context = await requirePermission("ambulance:read", { nextPath: "/ambulance" })
+  const context = await requirePermission("ambulance:read", {
+    nextPath: "/ambulance",
+  })
   const params = await searchParams
 
   const [summary, fleet, trips, tripOptions, patients] = await Promise.all([
@@ -69,11 +70,16 @@ export default async function AmbulancePage({
         title="Ambulance fleet"
         description="Which vehicle is free, where it is, and what the run has to be billed at when it comes back."
         icon={AmbulanceIcon}
-        breadcrumb={[{ label: "Dashboard", href: "/dashboard" }, { label: "Ambulance" }]}
+        breadcrumb={[
+          { label: "Dashboard", href: "/dashboard" },
+          { label: "Ambulance" },
+        ]}
         actions={
           <>
             {canManage ? <VehicleDialog /> : null}
-            {canDispatch ? <RequestTripDialog fleet={tripOptions} patients={patients} /> : null}
+            {canDispatch ? (
+              <RequestTripDialog fleet={tripOptions} patients={patients} />
+            ) : null}
           </>
         }
       />
@@ -111,52 +117,67 @@ export default async function AmbulancePage({
         </CardHeader>
         <CardContent className="p-0">
           {fleet.length === 0 ? (
-            <p className="text-muted-foreground p-6 text-center text-sm">
+            <p className="p-6 text-center text-sm text-muted-foreground">
               No vehicles registered. Add one to start dispatching.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Vehicle</TableHead>
-                  <TableHead>Class</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Crew</TableHead>
-                  <TableHead>Next service</TableHead>
-                  <TableHead className="text-right">Trips</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {fleet.map((vehicle) => (
-                  <TableRow key={vehicle.id}>
-                    <TableCell>
-                      <p className="font-mono text-xs">{vehicle.registrationNo}</p>
-                      <p className="text-muted-foreground text-[11px]">
-                        {vehicle.callSign ?? "—"} · {vehicle.model ?? "model not recorded"}
+            <DataGrid
+              bare
+              columns={[
+                { id: "vehicle", header: "Vehicle" },
+                { id: "class", header: "Class" },
+                { id: "status", header: "Status" },
+                { id: "crew", header: "Crew", wrap: true },
+                { id: "next_service", header: "Next service", wrap: true },
+                { id: "trips", header: "Trips", align: "right" },
+                { id: "action", header: "Action", align: "right" },
+              ]}
+              rows={fleet.map((vehicle) => ({
+                id: String(vehicle.id),
+                cells: {
+                  vehicle: (
+                    <>
+                      <p className="font-mono text-xs">
+                        {vehicle.registrationNo}
                       </p>
-                    </TableCell>
-                    <TableCell className="text-xs">
+                      <p className="text-[11px] text-muted-foreground">
+                        {vehicle.callSign ?? "—"} ·{" "}
+                        {vehicle.model ?? "model not recorded"}
+                      </p>
+                    </>
+                  ),
+                  class: (
+                    <>
                       {vehicle.type}
                       <span className="text-muted-foreground">
                         {vehicle.ventilator ? " · ventilator" : ""}
                         {vehicle.oxygenOnBoard ? " · O₂" : ""}
                       </span>
-                    </TableCell>
-                    <TableCell>
+                    </>
+                  ),
+                  status: (
+                    <>
                       <VehicleStatusBadge value={vehicle.status} />
-                    </TableCell>
-                    <TableCell className="text-[11px]">
+                    </>
+                  ),
+                  crew: (
+                    <>
                       {vehicle.driverName ?? "driver not assigned"}
-                      {vehicle.paramedicName ? ` · ${vehicle.paramedicName}` : ""}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {vehicle.nextServiceDue ? formatDate(vehicle.nextServiceDue) : "—"}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {vehicle._count.trips}
-                    </TableCell>
-                    <TableCell className="text-right">
+                      {vehicle.paramedicName
+                        ? ` · ${vehicle.paramedicName}`
+                        : ""}
+                    </>
+                  ),
+                  next_service: (
+                    <>
+                      {vehicle.nextServiceDue
+                        ? formatDate(vehicle.nextServiceDue)
+                        : "—"}
+                    </>
+                  ),
+                  trips: <>{vehicle._count.trips}</>,
+                  action: (
+                    <>
                       {canManage ? (
                         <div className="flex items-center justify-end gap-1">
                           <FleetStatusButton
@@ -187,11 +208,11 @@ export default async function AmbulancePage({
                           />
                         </div>
                       ) : null}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                    </>
+                  ),
+                },
+              }))}
+            />
           )}
         </CardContent>
       </Card>
@@ -203,7 +224,13 @@ export default async function AmbulancePage({
           </CardTitle>
           <div className="flex items-center gap-2">
             <Button asChild size="xs" variant="ghost">
-              <Link href={params.status === "all" ? "/ambulance" : "/ambulance?status=all"}>
+              <Link
+                href={
+                  params.status === "all"
+                    ? "/ambulance"
+                    : "/ambulance?status=all"
+                }
+              >
                 {params.status === "all" ? "Live only" : "Show all"}
               </Link>
             </Button>
@@ -211,79 +238,89 @@ export default async function AmbulancePage({
         </CardHeader>
         <CardContent className="p-0">
           {trips.length === 0 ? (
-            <p className="text-muted-foreground p-6 text-center text-sm">
+            <p className="p-6 text-center text-sm text-muted-foreground">
               Nothing on the road. {summary.available} vehicle(s) available.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Trip</TableHead>
-                  <TableHead>Vehicle</TableHead>
-                  <TableHead>Purpose</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Route</TableHead>
-                  <TableHead className="text-right">Fare</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {trips.slice(0, 20).map((trip) => (
-                  <TableRow key={trip.id}>
-                    <TableCell>
+            <DataGrid
+              bare
+              columns={[
+                { id: "trip", header: "Trip" },
+                { id: "vehicle", header: "Vehicle" },
+                { id: "purpose", header: "Purpose", wrap: true },
+                { id: "status", header: "Status" },
+                { id: "route", header: "Route", wrap: true },
+                { id: "fare", header: "Fare", align: "right" },
+                { id: "action", header: "Action", align: "right" },
+              ]}
+              rows={trips.slice(0, 20).map((trip) => ({
+                id: String(trip.id),
+                cells: {
+                  trip: (
+                    <>
                       <p className="font-mono text-xs">{trip.tripNo}</p>
-                      <p className="text-muted-foreground text-[11px]">
+                      <p className="text-[11px] text-muted-foreground">
                         {trip.patient
                           ? `${trip.patient.firstName} ${trip.patient.lastName} · ${trip.patient.mrn}`
                           : (trip.contactName ?? "no patient")}{" "}
                         · {formatDateTime(trip.requestedAt)}
                       </p>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {trip.ambulance.registrationNo}
-                    </TableCell>
-                    <TableCell className="text-xs">
+                    </>
+                  ),
+                  vehicle: <>{trip.ambulance.registrationNo}</>,
+                  purpose: (
+                    <>
                       {TRIP_PURPOSE_LABELS[
                         trip.purpose as keyof typeof TRIP_PURPOSE_LABELS
                       ] ?? trip.purpose}
                       <div className="mt-1">
                         <PriorityBadge value={trip.priority} />
                       </div>
-                    </TableCell>
-                    <TableCell>
+                    </>
+                  ),
+                  status: (
+                    <>
                       <TripStatusBadge value={trip.status} />
-                    </TableCell>
-                    <TableCell className="max-w-56 text-[11px]">
+                    </>
+                  ),
+                  route: (
+                    <>
                       <p>{trip.pickupAddress ?? "—"}</p>
-                      <p className="text-muted-foreground">{trip.dropAddress ?? "—"}</p>
+                      <p className="text-muted-foreground">
+                        {trip.dropAddress ?? "—"}
+                      </p>
                       {trip.distanceKm !== null ? (
-                        <p className="text-muted-foreground">{trip.distanceKm} km</p>
+                        <p className="text-muted-foreground">
+                          {trip.distanceKm} km
+                        </p>
                       ) : null}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {trip.fare > 0 ? formatCurrency(trip.fare) : "—"}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {canDispatch && trip.status !== "COMPLETED" && trip.status !== "CANCELLED" ? (
+                    </>
+                  ),
+                  fare: <>{trip.fare > 0 ? formatCurrency(trip.fare) : "—"}</>,
+                  action: (
+                    <>
+                      {canDispatch &&
+                      trip.status !== "COMPLETED" &&
+                      trip.status !== "CANCELLED" ? (
                         <TripActions
                           tripId={trip.id}
                           status={trip.status}
                           registrationNo={trip.ambulance.registrationNo}
                         />
                       ) : null}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                    </>
+                  ),
+                },
+              }))}
+            />
           )}
         </CardContent>
       </Card>
 
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-muted-foreground">
         <Siren className="mr-1 inline size-3" />
-        {activeTrips.length} run(s) in progress; fares are priced from the tariff master by vehicle
-        class on completion.
+        {activeTrips.length} run(s) in progress; fares are priced from the
+        tariff master by vehicle class on completion.
       </p>
     </div>
   )

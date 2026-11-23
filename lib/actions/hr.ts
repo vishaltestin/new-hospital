@@ -59,6 +59,7 @@ import {
   salaryStructureSchema,
   shiftSchema,
 } from "@/lib/validation/hr"
+import { withTx } from "@/lib/db/tx"
 
 const idOnlySchema = z.object({ id: z.string().min(20).max(40) })
 
@@ -597,7 +598,7 @@ export const applyLeave = authenticatedAction<unknown, { id: string; requestNo: 
       }
     }
 
-    const request = await prisma.$transaction(async (tx) => {
+    const request = await withTx(async (tx) => {
       const sequence = await consumeSequence(tx as unknown as Tx, "hr.leave")
       return tx.leaveRequest.create({
         data: {
@@ -677,7 +678,7 @@ export const decideLeave = protectedAction<unknown, { id: string; status: string
     const days = num(request.days)
     const decision = data.decision
 
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.leaveRequest.update({
         where: { id: request.id },
         data: {
@@ -837,7 +838,7 @@ export const upsertSalaryStructure = protectedAction<unknown, { id: string; gros
 
     const effectiveFrom = dateOnlyUtc(data.effectiveFrom)
 
-    const structure = await prisma.$transaction(async (tx) => {
+    const structure = await withTx(async (tx) => {
       // A revision closes the previous one the day before it starts.
       await tx.salaryStructure.updateMany({
         where: { employeeId: employee.id, isActive: true },
@@ -985,7 +986,7 @@ export const processPayroll = protectedAction<unknown, { runId: string; payslips
       }))
     )
 
-    const run = await prisma.$transaction(async (tx) => {
+    const run = await withTx(async (tx) => {
       const sequence = existing
         ? { formatted: existing.runNo }
         : await consumeSequence(tx as unknown as Tx, "payroll.run")
@@ -1116,7 +1117,7 @@ export const decidePayroll = protectedAction<
         code: "CONFLICT",
       })
     }
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.payrollRun.update({
         where: { id: run.id },
         data: { status: "APPROVED", approvedById: context.userId, approvedAt: new Date() },
@@ -1139,7 +1140,7 @@ export const decidePayroll = protectedAction<
       })
     }
     const paidAt = new Date()
-    await prisma.$transaction(async (tx) => {
+    await withTx(async (tx) => {
       await tx.payrollRun.update({ where: { id: run.id }, data: { status: "PAID", paidAt } })
       await tx.payslip.updateMany({ where: { runId: run.id }, data: { status: "PAID", paidAt } })
     })
@@ -1151,7 +1152,7 @@ export const decidePayroll = protectedAction<
   if (run.status === "PAID") {
     return actionError("A paid run cannot be cancelled.", { code: "CONFLICT" })
   }
-  await prisma.$transaction(async (tx) => {
+  await withTx(async (tx) => {
     await tx.payrollRun.update({ where: { id: run.id }, data: { status: "CANCELLED" } })
     await tx.payslip.deleteMany({ where: { runId: run.id, status: "DRAFT" } })
   })

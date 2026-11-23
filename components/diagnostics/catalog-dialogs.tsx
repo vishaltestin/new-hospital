@@ -25,11 +25,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { upsertLabTest, upsertRadiologyExam } from "@/lib/actions/diagnostics"
-import {
-  LAB_CATEGORY_LABELS,
-  MODALITY_LABELS,
-  SPECIMEN_LABELS,
-} from "@/lib/validation/diagnostics"
+import { LAB_CATEGORY_LABELS, MODALITY_LABELS, SPECIMEN_LABELS, labTestSchema, radiologyExamSchema } from "@/lib/validation/diagnostics"
+import { FieldError, FormErrorSummary } from "@/components/forms/field-error"
+import { applyServerErrors, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
 
 export interface LabTestRecord {
   code: string
@@ -52,7 +50,7 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(labTestSchema, { defaultValues: {
     code: test?.code ?? "",
     name: test?.name ?? "",
     category: test?.category ?? "BIOCHEMISTRY",
@@ -67,13 +65,14 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
     price: test?.price ?? "0",
     tatHours: String(test?.tatHours ?? 24),
     isActive: test?.isActive ?? true,
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((current) => ({ ...current, [key]: value }))
   }
 
-  function submit() {
+  const submit = fm.handleSubmit(() => {
     startTransition(async () => {
       const result = await upsertLabTest({
         ...form,
@@ -85,14 +84,14 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
         unit: form.unit || null,
       })
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(result.message ?? "Saved")
       setOpen(false)
       router.refresh()
     })
-  }
+  })
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -130,6 +129,7 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
               placeholder="HB"
               className="font-mono"
             />
+            <FieldError control={fm.control} name="code" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Name</Label>
@@ -138,6 +138,7 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
               onChange={(event) => set("name", event.target.value)}
               placeholder="Haemoglobin"
             />
+            <FieldError control={fm.control} name="name" />
           </div>
 
           <div className="space-y-1.5">
@@ -157,6 +158,7 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="category" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Specimen</Label>
@@ -175,6 +177,7 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="specimen" />
           </div>
 
           <div className="space-y-1.5">
@@ -191,6 +194,7 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
                 <SelectItem value="TEXT">Text (culture, smear)</SelectItem>
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="resultKind" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Unit</Label>
@@ -199,6 +203,7 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
               onChange={(event) => set("unit", event.target.value)}
               placeholder="g/dL"
             />
+            <FieldError control={fm.control} name="unit" />
           </div>
 
           <div className="space-y-1.5">
@@ -208,6 +213,7 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
               onChange={(event) => set("refLow", event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="refLow" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Reference high</Label>
@@ -216,6 +222,7 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
               onChange={(event) => set("refHigh", event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="refHigh" />
           </div>
 
           <div className="space-y-1.5">
@@ -226,6 +233,7 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
               inputMode="decimal"
               placeholder="raises an alert"
             />
+            <FieldError control={fm.control} name="criticalLow" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Critical high</Label>
@@ -235,6 +243,7 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
               inputMode="decimal"
               placeholder="raises an alert"
             />
+            <FieldError control={fm.control} name="criticalHigh" />
           </div>
 
           <div className="space-y-1.5">
@@ -244,6 +253,7 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
               onChange={(event) => set("price", event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="price" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Turnaround (hours)</Label>
@@ -252,9 +262,11 @@ export function LabTestDialog({ test }: { test?: LabTestRecord }) {
               onChange={(event) => set("tatHours", event.target.value)}
               inputMode="numeric"
             />
+            <FieldError control={fm.control} name="tatHours" />
           </div>
         </div>
 
+        <FormErrorSummary control={fm.control} names={["refText","isActive"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
@@ -284,7 +296,7 @@ export function ImagingExamDialog({ exam }: { exam?: ImagingExamRecord }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(radiologyExamSchema, { defaultValues: {
     code: exam?.code ?? "",
     name: exam?.name ?? "",
     modality: exam?.modality ?? "X_RAY",
@@ -293,13 +305,14 @@ export function ImagingExamDialog({ exam }: { exam?: ImagingExamRecord }) {
     price: exam?.price ?? "0",
     tatHours: String(exam?.tatHours ?? 4),
     isActive: exam?.isActive ?? true,
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((current) => ({ ...current, [key]: value }))
   }
 
-  function submit() {
+  const submit = fm.handleSubmit(() => {
     startTransition(async () => {
       const result = await upsertRadiologyExam({
         ...form,
@@ -307,14 +320,14 @@ export function ImagingExamDialog({ exam }: { exam?: ImagingExamRecord }) {
         preparation: form.preparation || null,
       })
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(result.message ?? "Saved")
       setOpen(false)
       router.refresh()
     })
-  }
+  })
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -351,6 +364,7 @@ export function ImagingExamDialog({ exam }: { exam?: ImagingExamRecord }) {
               className="font-mono"
               placeholder="XR_CHEST_PA"
             />
+            <FieldError control={fm.control} name="code" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Name</Label>
@@ -359,6 +373,7 @@ export function ImagingExamDialog({ exam }: { exam?: ImagingExamRecord }) {
               onChange={(event) => set("name", event.target.value)}
               placeholder="Chest X-ray (PA view)"
             />
+            <FieldError control={fm.control} name="name" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Modality</Label>
@@ -377,6 +392,7 @@ export function ImagingExamDialog({ exam }: { exam?: ImagingExamRecord }) {
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="modality" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Body part</Label>
@@ -385,6 +401,7 @@ export function ImagingExamDialog({ exam }: { exam?: ImagingExamRecord }) {
               onChange={(event) => set("bodyPart", event.target.value)}
               placeholder="Chest"
             />
+            <FieldError control={fm.control} name="bodyPart" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Price</Label>
@@ -393,6 +410,7 @@ export function ImagingExamDialog({ exam }: { exam?: ImagingExamRecord }) {
               onChange={(event) => set("price", event.target.value)}
               inputMode="decimal"
             />
+            <FieldError control={fm.control} name="price" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Turnaround (hours)</Label>
@@ -401,6 +419,7 @@ export function ImagingExamDialog({ exam }: { exam?: ImagingExamRecord }) {
               onChange={(event) => set("tatHours", event.target.value)}
               inputMode="numeric"
             />
+            <FieldError control={fm.control} name="tatHours" />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label className="text-xs">Preparation</Label>
@@ -409,9 +428,11 @@ export function ImagingExamDialog({ exam }: { exam?: ImagingExamRecord }) {
               onChange={(event) => set("preparation", event.target.value)}
               placeholder="Fast 4 hours, remove metal objects"
             />
+            <FieldError control={fm.control} name="preparation" />
           </div>
         </div>
 
+        <FormErrorSummary control={fm.control} names={["isActive"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel

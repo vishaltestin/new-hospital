@@ -4,6 +4,7 @@ import { HeartPulse } from "lucide-react"
 import { NotificationBell } from "@/components/notifications/notification-bell"
 import { PortalSignOut } from "@/components/portal/portal-signout"
 import { PortalNav } from "@/components/portal/portal-nav"
+import { IdleLogout } from "@/components/auth/idle-logout"
 import { requirePermission } from "@/lib/rbac/guard"
 import { getNotificationSummary } from "@/lib/queries/notifications"
 import { getPortalPatient } from "@/lib/queries/portal"
@@ -31,7 +32,7 @@ export default async function PortalLayout({ children }: { children: React.React
             </span>
             <span className="leading-tight">
               <span className="block text-sm font-semibold">
-                {context.organizationName ?? "Meridian Health"}
+                {context.organizationName ?? "DigitalFueled"}
               </span>
               <span className="block text-[11px] text-muted-foreground">Patient portal</span>
             </span>
@@ -52,6 +53,7 @@ export default async function PortalLayout({ children }: { children: React.React
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5">{children}</main>
+      <IdleLogout />
 
       <footer className="border-t bg-background/60 py-3 text-center text-[11px] text-muted-foreground">
         Your results are visible here only after a clinician has verified them. For an emergency,

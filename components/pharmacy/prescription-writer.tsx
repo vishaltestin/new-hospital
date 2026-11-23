@@ -28,12 +28,11 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { ControlledBadge } from "@/components/pharmacy/status-badges"
 import { createPrescription } from "@/lib/actions/pharmacy"
-import {
-  DRUG_FORM_LABELS,
-  PRESCRIPTION_ROUTES,
-  ROUTE_LABELS,
-} from "@/lib/validation/pharmacy"
+import { DRUG_FORM_LABELS, PRESCRIPTION_ROUTES, ROUTE_LABELS, prescriptionSchema } from "@/lib/validation/pharmacy"
 import { cn } from "@/lib/utils"
+import { defaultRouteForForm, routesForForm } from "@/lib/pharmacy/routes"
+import { FieldError } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useZodForm } from "@/lib/forms/use-zod-form"
 
 export interface FormularyDrug {
   id: string
@@ -81,7 +80,12 @@ export function PrescriptionWriter({
   const [isPending, startTransition] = useTransition()
   const [query, setQuery] = useState("")
   const [lines, setLines] = useState<Line[]>([])
-  const [notes, setNotes] = useState("")
+  const fm = useZodForm(prescriptionSchema, {
+    defaultValues: {
+      notes: "",
+    },
+  })
+  const [notes, setNotes] = useField(fm, "notes")
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -102,7 +106,7 @@ export function PrescriptionWriter({
         key: `${drug.id}-${current.length}`,
         drug,
         dose: drug.strength ? `1 ${drug.unit}` : `1 ${drug.unit}`,
-        route: "ORAL",
+        route: defaultRouteForForm(drug.form),
         frequency: "BD",
         durationDays: "5",
         quantity: "10",
@@ -118,7 +122,7 @@ export function PrescriptionWriter({
     )
   }
 
-  function submit() {
+  const submit = fm.handleSubmit(() => {
     startTransition(async () => {
       const result = await createPrescription({
         patientId,
@@ -136,7 +140,7 @@ export function PrescriptionWriter({
         })),
       })
       if (!result.ok) {
-        toast.error(result.error)
+        if (!applyServerErrors(fm, result)) toast.error(result.error)
         return
       }
       toast.success(result.message ?? "Prescription sent")
@@ -145,7 +149,7 @@ export function PrescriptionWriter({
       setOpen(false)
       router.refresh()
     })
-  }
+  })
 
   const hasControlled = lines.some((line) => line.drug.isControlled || line.drug.schedule === "X")
 
@@ -246,7 +250,7 @@ export function PrescriptionWriter({
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {PRESCRIPTION_ROUTES.map((route) => (
+                          {routesForForm(line.drug.form, PRESCRIPTION_ROUTES).map((route) => (
                             <SelectItem key={route} value={route}>
                               {ROUTE_LABELS[route]}
                             </SelectItem>
@@ -313,6 +317,7 @@ export function PrescriptionWriter({
               onChange={(event) => setNotes(event.target.value)}
               placeholder="Dispense 5 days, review on Friday"
             />
+            <FieldError control={fm.control} name="notes" />
           </div>
 
           {hasControlled ? (

@@ -24,22 +24,39 @@ export interface ConsumedSequence {
  *
  * Must be called inside a transaction so a failed insert rolls the counter back
  * — this is what keeps invoice and UHID numbers gap-free.
+ *
+ * The increment is a single UPDATE, so it takes the row lock before reading.
+ * Called as the first statement of a transaction it simply queues behind other
+ * allocators; called later it may hit a snapshot conflict, which `withTx`
+ * replays automatically.
  */
 export async function consumeSequence(
   tx: Tx,
   key: string
 ): Promise<ConsumedSequence> {
-  const sequence = await tx.numberSequence.findUnique({ where: { key } })
+  const now = new Date()
+  const year = now.getFullYear()
 
+  const updated = await tx.$executeRaw`
+    UPDATE NumberSequence
+       SET nextValue = IF(resetYearly AND (year IS NULL OR year <> ${year}), 2, nextValue + 1),
+           year = ${year},
+           updatedAt = NOW(3)
+     WHERE \`key\` = ${key}`
+
+  if (updated === 0) {
+    throw new Error(`Number sequence "${key}" is not configured`)
+  }
+
+  const sequence = await tx.numberSequence.findUnique({
+    where: { key },
+    select: { nextValue: true, prefix: true, suffix: true, padding: true },
+  })
   if (!sequence) {
     throw new Error(`Number sequence "${key}" is not configured`)
   }
 
-  const now = new Date()
-  const year = now.getFullYear()
-  const startOfYear = sequence.resetYearly && sequence.year !== year
-  const value = startOfYear ? 1 : sequence.nextValue
-
+  const value = sequence.nextValue - 1
   const tokens: SequenceToken = {
     YYYY: String(year),
     YY: String(year).slice(-2),
@@ -49,11 +66,6 @@ export async function consumeSequence(
   const formatted = `${renderPattern(sequence.prefix, tokens)}${String(
     value
   ).padStart(sequence.padding, "0")}${renderPattern(sequence.suffix, tokens)}`
-
-  await tx.numberSequence.update({
-    where: { key },
-    data: { nextValue: value + 1, year },
-  })
 
   return { value, formatted }
 }

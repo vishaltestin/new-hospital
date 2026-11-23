@@ -14,11 +14,17 @@ export interface UserRow {
   phone: string | null
   employeeCode: string | null
   designation: string | null
+  speciality?: string | null
   status: "INVITED" | "ACTIVE" | "SUSPENDED" | "INACTIVE"
   lastLoginAt: Date | null
   createdAt: Date
+  twoFactorEnabled?: boolean
   department: { id: string; name: string } | null
-  roles: { role: { id: string; name: string; slug: string; color: string } }[]
+  roles: {
+    scope?: "ALL" | "DEPARTMENT" | "OWN"
+    departmentId?: string | null
+    role: { id: string; name: string; slug: string; color: string }
+  }[]
 }
 
 export const userColumns: ColumnDef<UserRow, unknown>[] = [
@@ -81,12 +87,19 @@ export const userColumns: ColumnDef<UserRow, unknown>[] = [
     accessorKey: "status",
     header: "Status",
     cell: ({ row }) => (
-      <Badge
-        variant={USER_STATUS_VARIANT[row.original.status] ?? "outline"}
-        className="text-[10px] font-normal capitalize"
-      >
-        {row.original.status.toLowerCase()}
-      </Badge>
+      <div className="flex flex-wrap items-center gap-1">
+        <Badge
+          variant={USER_STATUS_VARIANT[row.original.status] ?? "outline"}
+          className="text-[10px] font-normal capitalize"
+        >
+          {row.original.status.toLowerCase()}
+        </Badge>
+        {row.original.twoFactorEnabled ? (
+          <Badge variant="outline" className="text-[10px] font-normal" title="Two-factor sign-in is on">
+            2FA
+          </Badge>
+        ) : null}
+      </div>
     ),
   },
   {

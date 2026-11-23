@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { RosterDialog, ShiftDialog } from "@/components/hr/hr-forms"
+import { CancelRosterEntryButton } from "@/components/hr/roster-entry-cancel"
 import { NightShiftPill } from "@/components/hr/status-badges"
 import { requirePermission } from "@/lib/rbac/guard"
 import {
@@ -128,9 +129,17 @@ export default async function RosterPage({
               ) : (
                 day.entries.map((entry) => (
                   <div key={entry.id} className="rounded border px-2 py-1.5 text-xs">
-                    <p className="font-medium">
-                      {entry.employee.user?.name ?? entry.employee.code}
-                    </p>
+                    <div className="flex items-start justify-between gap-1">
+                      <p className="min-w-0 truncate font-medium">
+                        {entry.employee.user?.name ?? entry.employee.code}
+                      </p>
+                      {canManage ? (
+                        <CancelRosterEntryButton
+                          entryId={entry.id}
+                          label={`${entry.employee.user?.name ?? entry.employee.code} · ${entry.shift.code} on ${day.label}`}
+                        />
+                      ) : null}
+                    </div>
                     <p className="text-muted-foreground">
                       {entry.shift.code} · {formatMinutes(entry.shift.startMinute)}–
                       {formatMinutes(entry.shift.endMinute)}

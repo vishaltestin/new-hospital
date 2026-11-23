@@ -9,6 +9,8 @@ export const loginSchema = z.object({
     .email("Enter a valid email address")
     .transform((value) => value.toLowerCase().trim()),
   password: z.string().min(1, "Password is required"),
+  /** Second step, only when the account has two-factor sign-in on. */
+  otp: z.string().trim().max(20).optional(),
   callbackUrl: z.string().optional(),
 })
 
@@ -58,3 +60,27 @@ export const resetPasswordSchema = z
     message: "Passwords do not match",
     path: ["confirmPassword"],
   })
+
+// ─── Two-factor sign-in ──────────────────────────────────────────────────────
+
+export const totpCodeSchema = z.object({
+  code: z
+    .string()
+    .transform((value) => value.replace(/\s/g, ""))
+    .pipe(z.string().regex(/^\d{6}$/, "Enter the 6-digit code from your authenticator app")),
+})
+
+/** A 6-digit app code or a one-time recovery code (xxxxx-xxxxx). */
+export const secondFactorCodeSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a code")
+  .refine(
+    (value) => /^\d{3}\s?\d{3}$/.test(value) || /^[a-z0-9]{5}-?[a-z0-9]{5}$/i.test(value),
+    "Enter the 6-digit code, or one of your recovery codes"
+  )
+
+export const disableTwoFactorSchema = z.object({
+  password: z.string().min(1, "Enter your password"),
+  code: secondFactorCodeSchema,
+})

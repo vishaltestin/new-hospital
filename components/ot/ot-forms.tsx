@@ -35,7 +35,9 @@ import {
   startSurgery,
   upsertTheatre,
 } from "@/lib/actions/ot"
-import { THEATRE_TYPES } from "@/lib/validation/criticalcare"
+import { THEATRE_TYPES, theatreSchema, surgerySchema, preOpSchema, intraOpSchema, postOpSchema, cancelSurgerySchema } from "@/lib/validation/criticalcare"
+import { FieldError, FormErrorSummary } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
 
 export type Staff = { id: string; name: string; designation: string | null }
 export type Theatre = { id: string; code: string; name: string; status: string; isActive: boolean }
@@ -76,14 +78,15 @@ export function TheatreDialog({
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(theatreSchema, { defaultValues: {
     code: theatre?.code ?? "",
     name: theatre?.name ?? "",
     type: theatre?.type ?? "GENERAL",
     status: theatre?.status ?? "AVAILABLE",
     floor: theatre?.floor ?? "",
     isActive: theatre?.isActive ?? true,
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -109,6 +112,7 @@ export function TheatreDialog({
               onChange={(event) => setForm({ ...form, code: event.target.value })}
               placeholder="OT-1"
             />
+            <FieldError control={fm.control} name="code" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Name</Label>
@@ -117,6 +121,7 @@ export function TheatreDialog({
               onChange={(event) => setForm({ ...form, name: event.target.value })}
               placeholder="Main theatre"
             />
+            <FieldError control={fm.control} name="name" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Type</Label>
@@ -132,6 +137,7 @@ export function TheatreDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="type" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Status</Label>
@@ -150,6 +156,7 @@ export function TheatreDialog({
                 ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="status" />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Floor</Label>
@@ -157,6 +164,7 @@ export function TheatreDialog({
               value={form.floor}
               onChange={(event) => setForm({ ...form, floor: event.target.value })}
             />
+            <FieldError control={fm.control} name="floor" />
           </div>
           <label className="mt-5 flex items-center gap-2 text-xs">
             <input
@@ -164,6 +172,7 @@ export function TheatreDialog({
               checked={form.isActive}
               onChange={(event) => setForm({ ...form, isActive: event.target.checked })}
             />
+            <FieldError control={fm.control} name="isActive" />
             In service
           </label>
         </div>
@@ -172,8 +181,8 @@ export function TheatreDialog({
             Cancel
           </Button>
           <Button
-            disabled={isPending || form.code.trim().length < 2 || form.name.trim().length < 2}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await upsertTheatre({
                   id: theatre?.id ?? null,
@@ -185,13 +194,13 @@ export function TheatreDialog({
                   isActive: form.isActive,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Saved")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Scissors />}
@@ -228,7 +237,7 @@ export function ScheduleSurgeryDialog({
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [search, setSearch] = useState("")
-  const [form, setForm] = useState({
+  const fm = useZodForm(surgerySchema, { defaultValues: {
     patientId: "",
     procedureName: "",
     procedureCode: "",
@@ -245,7 +254,8 @@ export function ScheduleSurgeryDialog({
     bloodReservedUnits: "0",
     notes: "",
     allowConflict: false,
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   const matches = search.trim()
     ? patients
@@ -364,6 +374,7 @@ export function ScheduleSurgeryDialog({
                 onChange={(event) => setForm({ ...form, procedureName: event.target.value })}
                 placeholder="Laparoscopic cholecystectomy"
               />
+              <FieldError control={fm.control} name="procedureName" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Site</Label>
@@ -372,6 +383,7 @@ export function ScheduleSurgeryDialog({
                 onChange={(event) => setForm({ ...form, site: event.target.value })}
                 placeholder="right upper quadrant"
               />
+              <FieldError control={fm.control} name="site" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Tariff code (optional)</Label>
@@ -380,6 +392,7 @@ export function ScheduleSurgeryDialog({
                 onChange={(event) => setForm({ ...form, procedureCode: event.target.value })}
                 placeholder="PROC-LAP-CHOLE"
               />
+              <FieldError control={fm.control} name="procedureCode" />
               <p className="text-muted-foreground text-[10px]">
                 On completion the charge is raised from this code in the tariff book.
               </p>
@@ -401,6 +414,7 @@ export function ScheduleSurgeryDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="urgency" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Theatre</Label>
@@ -422,6 +436,7 @@ export function ScheduleSurgeryDialog({
                     ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="theatreId" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Starts</Label>
@@ -438,6 +453,7 @@ export function ScheduleSurgeryDialog({
                 onChange={(event) => setForm({ ...form, estimatedMinutes: event.target.value })}
                 inputMode="numeric"
               />
+              <FieldError control={fm.control} name="estimatedMinutes" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Anaesthesia</Label>
@@ -456,6 +472,7 @@ export function ScheduleSurgeryDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="anaesthesiaType" />
             </div>
             {staffSelect("surgeonId", "Surgeon", surgeons)}
             {staffSelect("anaesthetistId", "Anaesthetist", surgeons)}
@@ -477,6 +494,7 @@ export function ScheduleSurgeryDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="asaGrade" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Blood reserved (units)</Label>
@@ -485,6 +503,7 @@ export function ScheduleSurgeryDialog({
                 onChange={(event) => setForm({ ...form, bloodReservedUnits: event.target.value })}
                 inputMode="numeric"
               />
+              <FieldError control={fm.control} name="bloodReservedUnits" />
             </div>
           </div>
 
@@ -495,6 +514,7 @@ export function ScheduleSurgeryDialog({
               value={form.notes}
               onChange={(event) => setForm({ ...form, notes: event.target.value })}
             />
+            <FieldError control={fm.control} name="notes" />
           </div>
 
           <label className="flex items-center gap-2 text-xs">
@@ -503,22 +523,21 @@ export function ScheduleSurgeryDialog({
               checked={form.allowConflict}
               onChange={(event) => setForm({ ...form, allowConflict: event.target.checked })}
             />
+            <FieldError control={fm.control} name="allowConflict" />
             Book even if the theatre is already used in that window
           </label>
         </div>
 
+        <FormErrorSummary control={fm.control} names={["patientId","surgeonId","anaesthetistId","scrubNurseId"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={
-              isPending ||
-              !form.patientId ||
-              form.procedureName.trim().length < 3 ||
-              !form.plannedStart
+              isPending || !form.plannedStart
             }
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await scheduleSurgery({
                   patientId: form.patientId,
@@ -540,14 +559,14 @@ export function ScheduleSurgeryDialog({
                   allowConflict: form.allowConflict,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Case booked")
                 setOpen(false)
                 if (result.data?.id) router.push(`/ot/${result.data.id}`)
                 else router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <CalendarPlus />}
@@ -580,7 +599,7 @@ export function PreOpChecklistForm({
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(preOpSchema, { defaultValues: {
     consentSigned: initial?.consentSigned ?? false,
     consentBy: initial?.consentBy ?? "",
     allergiesChecked: initial?.allergiesChecked ?? false,
@@ -591,7 +610,8 @@ export function PreOpChecklistForm({
     asaGrade: initial?.asaGrade ?? "ASA_2",
     airwayAssessment: initial?.airwayAssessment ?? "",
     notes: initial?.notes ?? "",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   const items: [keyof typeof form, string][] = [
     ["consentSigned", "Consent signed"],
@@ -623,6 +643,7 @@ export function PreOpChecklistForm({
             value={form.consentBy}
             onChange={(event) => setForm({ ...form, consentBy: event.target.value })}
           />
+          <FieldError control={fm.control} name="consentBy" />
         </div>
         <div className="space-y-1.5">
           <Label className="text-xs">ASA grade</Label>
@@ -641,6 +662,7 @@ export function PreOpChecklistForm({
               ))}
             </SelectContent>
           </Select>
+          <FieldError control={fm.control} name="asaGrade" />
         </div>
       </div>
       <div className="space-y-1.5">
@@ -650,6 +672,7 @@ export function PreOpChecklistForm({
           onChange={(event) => setForm({ ...form, airwayAssessment: event.target.value })}
           placeholder="Mallampati II, mouth opening adequate"
         />
+        <FieldError control={fm.control} name="airwayAssessment" />
       </div>
       <div className="space-y-1.5">
         <Label className="text-xs">Notes</Label>
@@ -658,11 +681,13 @@ export function PreOpChecklistForm({
           value={form.notes}
           onChange={(event) => setForm({ ...form, notes: event.target.value })}
         />
+        <FieldError control={fm.control} name="notes" />
       </div>
+      <FormErrorSummary control={fm.control} names={["consentSigned","allergiesChecked","siteMarked","bloodArranged","investigationsReviewed","pacDone"]} />
       <Button
         size="sm"
         disabled={isPending}
-        onClick={() =>
+        onClick={fm.handleSubmit(() =>
           startTransition(async () => {
             const result = await savePreOpChecklist({
               caseId,
@@ -678,12 +703,12 @@ export function PreOpChecklistForm({
               notes: form.notes || null,
             })
             if (!result.ok) {
-              toast.error(result.error)
+              if (!applyServerErrors(fm, result)) toast.error(result.error)
               return
             }
             toast.success(result.message ?? "Checklist saved")
             router.refresh()
-          })
+          }))
         }
       >
         {isPending ? <Loader2 className="animate-spin" /> : <ClipboardCheck />}
@@ -699,7 +724,7 @@ export function PreOpChecklistForm({
 export function IntraOpForm({ caseId }: { caseId: string }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(intraOpSchema, { defaultValues: {
     procedurePerformed: "",
     findings: "",
     complications: "",
@@ -712,7 +737,8 @@ export function IntraOpForm({ caseId }: { caseId: string }) {
     countsCorrect: true,
     surgeryStart: localInput(new Date()),
     surgeryEnd: "",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <div className="space-y-3">
@@ -724,6 +750,7 @@ export function IntraOpForm({ caseId }: { caseId: string }) {
           onChange={(event) => setForm({ ...form, procedurePerformed: event.target.value })}
           placeholder="Four-port laparoscopic cholecystectomy, gallbladder removed intact"
         />
+        <FieldError control={fm.control} name="procedurePerformed" />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {(
@@ -782,6 +809,7 @@ export function IntraOpForm({ caseId }: { caseId: string }) {
           checked={form.countsCorrect}
           onChange={(event) => setForm({ ...form, countsCorrect: event.target.checked })}
         />
+        <FieldError control={fm.control} name="countsCorrect" />
         Instrument and swab counts correct
       </label>
       <div className="space-y-1.5">
@@ -791,11 +819,13 @@ export function IntraOpForm({ caseId }: { caseId: string }) {
           value={form.notes}
           onChange={(event) => setForm({ ...form, notes: event.target.value })}
         />
+        <FieldError control={fm.control} name="notes" />
       </div>
+      <FormErrorSummary control={fm.control} names={["findings","complications","bloodLossMl","urineOutputMl","specimens","drains","implants"]} />
       <Button
         size="sm"
-        disabled={isPending || form.procedurePerformed.trim().length < 3}
-        onClick={() =>
+        disabled={isPending}
+        onClick={fm.handleSubmit(() =>
           startTransition(async () => {
             const iso = (value: string) => (value ? new Date(value).toISOString() : null)
             const result = await saveIntraOpRecord({
@@ -814,12 +844,12 @@ export function IntraOpForm({ caseId }: { caseId: string }) {
               notes: form.notes || null,
             })
             if (!result.ok) {
-              toast.error(result.error)
+              if (!applyServerErrors(fm, result)) toast.error(result.error)
               return
             }
             toast.success(result.message ?? "Operation note saved")
             router.refresh()
-          })
+          }))
         }
       >
         {isPending ? <Loader2 className="animate-spin" /> : <Scissors />}
@@ -841,14 +871,15 @@ export function PostOpForm({
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
-  const [form, setForm] = useState({
+  const fm = useZodForm(postOpSchema, { defaultValues: {
     destination: "WARD",
     aldreteScore: "9",
     painScore: "3",
     recoveryMinutes: "45",
     handoverToId: "none",
     notes: "",
-  })
+  } })
+  const [form, setForm] = useFormValues(fm)
 
   return (
     <div className="space-y-3">
@@ -870,6 +901,7 @@ export function PostOpForm({
               ))}
             </SelectContent>
           </Select>
+          <FieldError control={fm.control} name="destination" />
         </div>
         <div className="space-y-1.5">
           <Label className="text-xs">Handed over to</Label>
@@ -889,6 +921,7 @@ export function PostOpForm({
               ))}
             </SelectContent>
           </Select>
+          <FieldError control={fm.control} name="handoverToId" />
         </div>
         {(
           [
@@ -914,11 +947,13 @@ export function PostOpForm({
           value={form.notes}
           onChange={(event) => setForm({ ...form, notes: event.target.value })}
         />
+        <FieldError control={fm.control} name="notes" />
       </div>
+      <FormErrorSummary control={fm.control} names={["aldreteScore","painScore","recoveryMinutes"]} />
       <Button
         size="sm"
         disabled={isPending}
-        onClick={() =>
+        onClick={fm.handleSubmit(() =>
           startTransition(async () => {
             const result = await savePostOpRecord({
               caseId,
@@ -930,12 +965,12 @@ export function PostOpForm({
               notes: form.notes || null,
             })
             if (!result.ok) {
-              toast.error(result.error)
+              if (!applyServerErrors(fm, result)) toast.error(result.error)
               return
             }
             toast.success(result.message ?? "Recovery note saved")
             router.refresh()
-          })
+          }))
         }
       >
         {isPending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
@@ -957,7 +992,12 @@ export function SurgeryActions({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [cancelOpen, setCancelOpen] = useState(false)
-  const [reason, setReason] = useState("")
+  const fm = useZodForm(cancelSurgerySchema, {
+    defaultValues: {
+      reason: "",
+    },
+  })
+  const [reason, setReason] = useField(fm, "reason")
 
   const run = (label: string, fn: () => Promise<{ ok: boolean; error?: string; message?: string }>) =>
     startTransition(async () => {
@@ -1018,6 +1058,7 @@ export function SurgeryActions({
                 onChange={(event) => setReason(event.target.value)}
                 placeholder="Patient developed fever overnight"
               />
+              <FieldError control={fm.control} name="reason" />
             </div>
             <DialogFooter>
               <Button variant="ghost" onClick={() => setCancelOpen(false)}>
@@ -1025,8 +1066,8 @@ export function SurgeryActions({
               </Button>
               <Button
                 variant="destructive"
-                disabled={isPending || reason.trim().length < 5}
-                onClick={() => run("Case cancelled", () => cancelSurgery({ caseId, reason }))}
+                disabled={isPending}
+                onClick={fm.handleSubmit(() => run("Case cancelled", () => cancelSurgery({ caseId, reason })))}
               >
                 {isPending ? <Loader2 className="animate-spin" /> : null}
                 Cancel case

@@ -3,25 +3,12 @@
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
-  Cell,
-  Legend,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts"
-
-const GENDER_COLORS: Record<string, string> = {
-  Male: "var(--chart-1)",
-  Female: "var(--chart-2)",
-  Other: "var(--chart-3)",
-  Undisclosed: "var(--chart-4)",
-}
 
 const AXIS_STYLE = {
   fontSize: 11,
@@ -31,139 +18,111 @@ const AXIS_STYLE = {
 const TOOLTIP_STYLE = {
   background: "var(--popover)",
   border: "1px solid var(--border)",
-  borderRadius: "var(--radius-md)",
+  borderRadius: "10px",
   fontSize: 12,
   color: "var(--popover-foreground)",
+  boxShadow: "var(--elev-2)",
+  padding: "8px 10px",
 }
 
-export function RegistrationTrend({
+const compactInr = new Intl.NumberFormat("en-IN", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+})
+
+const fullInr = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 0,
+})
+
+/** Billed vs collected — the revenue cycle in one picture. */
+export function RevenueFlowChart({
   data,
 }: {
-  data: { label: string; registrations: number }[]
+  data: { label: string; billed: number; collected: number }[]
 }) {
   return (
-    <ResponsiveContainer width="100%" height={220}>
-      <AreaChart
-        data={data}
-        margin={{ top: 4, right: 8, bottom: 0, left: -18 }}
-      >
+    <ResponsiveContainer width="100%" height={250}>
+      <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -6 }}>
         <defs>
-          <linearGradient id="registrationFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={0.35} />
-            <stop offset="100%" stopColor="var(--chart-2)" stopOpacity={0.02} />
+          <linearGradient id="dash-billed" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={0} />
+            <stop offset="100%" stopColor="var(--chart-2)" stopOpacity={0} />
+          </linearGradient>
+          <linearGradient id="dash-collected" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.1} />
+            <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid
-          strokeDasharray="3 3"
-          stroke="var(--border)"
-          vertical={false}
-        />
-        <XAxis
-          dataKey="label"
-          tick={AXIS_STYLE}
-          tickLine={false}
-          axisLine={false}
-        />
+        <CartesianGrid strokeDasharray="2 4" stroke="var(--border)" vertical={false} />
+        <XAxis dataKey="label" tickLine={false} axisLine={false} tick={AXIS_STYLE} dy={6} />
         <YAxis
-          tick={AXIS_STYLE}
           tickLine={false}
           axisLine={false}
-          allowDecimals={false}
+          tick={AXIS_STYLE}
+          width={52}
+          tickFormatter={(value: number) => `₹${compactInr.format(value)}`}
         />
         <Tooltip
           contentStyle={TOOLTIP_STYLE}
-          cursor={{ stroke: "var(--border)" }}
+          cursor={{ stroke: "var(--border)", strokeWidth: 1 }}
+          formatter={(value, name) => [
+            fullInr.format(Number(value)),
+            name === "billed" ? "Billed" : "Collected",
+          ]}
         />
         <Area
+          animationDuration={650}
           type="monotone"
-          dataKey="registrations"
+          dataKey="billed"
           stroke="var(--chart-2)"
-          strokeWidth={2}
-          fill="url(#registrationFill)"
-          name="Registrations"
+          strokeWidth={1.6}
+          strokeDasharray="4 3"
+          fill="url(#dash-billed)"
+        />
+        <Area
+          animationDuration={650}
+          type="monotone"
+          dataKey="collected"
+          stroke="var(--chart-1)"
+          strokeWidth={2.2}
+          fill="url(#dash-collected)"
+          activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }}
         />
       </AreaChart>
     </ResponsiveContainer>
   )
 }
 
-export function GenderBreakdown({
+/** Monthly OPD footfall used when the user cannot see finance. */
+export function FootfallChart({
   data,
 }: {
-  data: { name: string; value: number }[]
+  data: { label: string; visits: number }[]
 }) {
   return (
-    <ResponsiveContainer width="100%" height={220}>
-      <PieChart>
-        <Pie
-          data={data}
-          dataKey="value"
-          nameKey="name"
-          innerRadius={52}
-          outerRadius={78}
-          paddingAngle={2}
-          stroke="var(--background)"
-          strokeWidth={2}
-        >
-          {data.map((entry) => (
-            <Cell
-              key={entry.name}
-              fill={GENDER_COLORS[entry.name] ?? "var(--chart-5)"}
-            />
-          ))}
-        </Pie>
-        <Legend
-          verticalAlign="bottom"
-          height={28}
-          iconType="circle"
-          formatter={(value) => (
-            <span style={{ fontSize: 11, color: "var(--muted-foreground)" }}>
-              {value}
-            </span>
-          )}
+    <ResponsiveContainer width="100%" height={250}>
+      <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
+        <defs>
+          <linearGradient id="dash-footfall" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.3} />
+            <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid strokeDasharray="2 4" stroke="var(--border)" vertical={false} />
+        <XAxis dataKey="label" tickLine={false} axisLine={false} tick={AXIS_STYLE} dy={6} />
+        <YAxis tickLine={false} axisLine={false} tick={AXIS_STYLE} allowDecimals={false} />
+        <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value) => [value, "Visits"]} />
+        <Area
+          animationDuration={650}
+          type="monotone"
+          dataKey="visits"
+          stroke="var(--chart-1)"
+          strokeWidth={2.2}
+          fill="url(#dash-footfall)"
         />
-        <Tooltip contentStyle={TOOLTIP_STYLE} />
-      </PieChart>
-    </ResponsiveContainer>
-  )
-}
-
-export function AuditActivityChart({
-  data,
-}: {
-  data: { action: string; count: number }[]
-}) {
-  return (
-    <ResponsiveContainer width="100%" height={200}>
-      <BarChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: -22 }}>
-        <CartesianGrid
-          strokeDasharray="3 3"
-          stroke="var(--border)"
-          vertical={false}
-        />
-        <XAxis
-          dataKey="action"
-          tick={AXIS_STYLE}
-          tickLine={false}
-          axisLine={false}
-        />
-        <YAxis
-          tick={AXIS_STYLE}
-          tickLine={false}
-          axisLine={false}
-          allowDecimals={false}
-        />
-        <Tooltip
-          contentStyle={TOOLTIP_STYLE}
-          cursor={{ fill: "var(--muted)" }}
-        />
-        <Bar
-          dataKey="count"
-          fill="var(--chart-3)"
-          radius={[4, 4, 0, 0]}
-          name="Events"
-        />
-      </BarChart>
+      </AreaChart>
     </ResponsiveContainer>
   )
 }

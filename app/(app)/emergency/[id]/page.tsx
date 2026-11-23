@@ -23,7 +23,10 @@ import {
   EwsBadge,
   TriageBadge,
 } from "@/components/criticalcare/status-badges"
-import { ErTreatmentButtons, TriageDialog } from "@/components/emergency/er-forms"
+import {
+  ErTreatmentButtons,
+  TriageDialog,
+} from "@/components/emergency/er-forms"
 import { requirePermission } from "@/lib/rbac/guard"
 import { getErVisit, listErBays } from "@/lib/queries/emergency"
 import { listLiveAdmissions } from "@/lib/queries/nursing"
@@ -36,12 +39,19 @@ import {
   triageRank,
 } from "@/lib/criticalcare/rules"
 import { cn } from "@/lib/utils"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Emergency attendance" }
 export const dynamic = "force-dynamic"
 
-export default async function ErVisitPage({ params }: { params: Promise<{ id: string }> }) {
-  const context = await requirePermission("emergency:read", { nextPath: "/emergency" })
+export default async function ErVisitPage({
+  params,
+}: {
+  params: Promise<{ id: string }>
+}) {
+  const context = await requirePermission("emergency:read", {
+    nextPath: "/emergency",
+  })
   const { id } = await params
 
   const [visit, bays, admissions] = await Promise.all([
@@ -64,14 +74,22 @@ export default async function ErVisitPage({ params }: { params: Promise<{ id: st
         spo2: latest.spo2,
         systolic: latest.systolic,
         pulse: latest.pulse,
-        temperatureC: latest.temperatureC === null ? null : Number(latest.temperatureC),
+        temperatureC:
+          latest.temperatureC === null ? null : Number(latest.temperatureC),
       })
     : null
-  const beyond = minutesBeyondTarget(visit.triageLevel, visit.arrivalAt, new Date())
+  const beyond = minutesBeyondTarget(
+    visit.triageLevel,
+    visit.arrivalAt,
+    new Date()
+  )
   const target = visit.triageLevel
-    ? TRIAGE_TARGET_MINUTES[visit.triageLevel as keyof typeof TRIAGE_TARGET_MINUTES]
+    ? TRIAGE_TARGET_MINUTES[
+        visit.triageLevel as keyof typeof TRIAGE_TARGET_MINUTES
+      ]
     : null
-  const closed = visit.status === "DISPOSED" || visit.status === "LEFT_WITHOUT_BEING_SEEN"
+  const closed =
+    visit.status === "DISPOSED" || visit.status === "LEFT_WITHOUT_BEING_SEEN"
 
   return (
     <div className="space-y-4">
@@ -116,16 +134,19 @@ export default async function ErVisitPage({ params }: { params: Promise<{ id: st
       <div className="flex flex-wrap items-center gap-2">
         <TriageBadge level={visit.triageLevel} withLabel />
         <ErStatusBadge status={visit.status} />
-        {visit.disposition ? <DispositionBadge disposition={visit.disposition} /> : null}
+        {visit.disposition ? (
+          <DispositionBadge disposition={visit.disposition} />
+        ) : null}
         {visit.isMlc ? (
-          <span className="bg-destructive/10 text-destructive rounded px-1.5 py-0.5 text-[10px] font-semibold">
+          <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] font-semibold text-destructive">
             MLC {visit.mlcNumber ? `· ${visit.mlcNumber}` : ""}
           </span>
         ) : null}
         {ews ? <EwsBadge score={ews.score} band={ews.band} /> : null}
         {beyond !== null && beyond > 0 ? (
-          <span className="text-destructive flex items-center gap-1 text-[11px]">
-            <TriangleAlert className="size-3" /> {beyond} min beyond the {target} min target
+          <span className="flex items-center gap-1 text-[11px] text-destructive">
+            <TriangleAlert className="size-3" /> {beyond} min beyond the{" "}
+            {target} min target
           </span>
         ) : null}
         {canTriage && !closed ? (
@@ -149,16 +170,32 @@ export default async function ErVisitPage({ params }: { params: Promise<{ id: st
               <CardTitle className="text-sm">Triage</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3 text-xs sm:grid-cols-3">
-              <Field label="Level" value={visit.triageLevel ? TRIAGE_LABELS[visit.triageLevel as keyof typeof TRIAGE_LABELS] : "Not yet triaged"} />
+              <Field
+                label="Level"
+                value={
+                  visit.triageLevel
+                    ? TRIAGE_LABELS[
+                        visit.triageLevel as keyof typeof TRIAGE_LABELS
+                      ]
+                    : "Not yet triaged"
+                }
+              />
               <Field
                 label="Triaged at"
                 value={visit.triagedAt ? formatDateTime(visit.triagedAt) : "—"}
               />
               <Field label="By" value={visit.triagedBy?.name ?? "—"} />
-              <Field label="Arrival" value={visit.arrivalMode.replace(/_/g, " ").toLowerCase()} />
+              <Field
+                label="Arrival"
+                value={visit.arrivalMode.replace(/_/g, " ").toLowerCase()}
+              />
               <Field
                 label="Bay"
-                value={visit.bay ? `${visit.bay.ward.name} · ${visit.bay.code}` : "Unassigned"}
+                value={
+                  visit.bay
+                    ? `${visit.bay.ward.name} · ${visit.bay.code}`
+                    : "Unassigned"
+                }
               />
               <Field
                 label="Attending"
@@ -166,7 +203,7 @@ export default async function ErVisitPage({ params }: { params: Promise<{ id: st
               />
               {visit.triageNote ? (
                 <div className="sm:col-span-3">
-                  <p className="text-muted-foreground text-[10px] uppercase">Note</p>
+                  <p className="text-xs text-muted-foreground">Note</p>
                   <p className="whitespace-pre-wrap">{visit.triageNote}</p>
                 </div>
               ) : null}
@@ -176,57 +213,67 @@ export default async function ErVisitPage({ params }: { params: Promise<{ id: st
           <Card>
             <CardHeader className="flex-row items-center justify-between space-y-0">
               <CardTitle className="text-sm">Vitals</CardTitle>
-              <span className="text-muted-foreground text-[11px]">
+              <span className="text-[11px] text-muted-foreground">
                 most recent {vitals.length} readings
               </span>
             </CardHeader>
             <CardContent className="p-0">
               {vitals.length === 0 ? (
-                <p className="text-muted-foreground p-6 text-center text-sm">
+                <p className="p-6 text-center text-sm text-muted-foreground">
                   No vitals recorded. Triage records the first set.
                 </p>
               ) : (
-                <table className="w-full text-[11px]">
-                  <thead className="bg-muted/40 text-muted-foreground">
-                    <tr>
-                      <th className="px-3 py-1.5 text-left font-medium">Taken</th>
-                      <th className="px-2 text-right font-medium">RR</th>
-                      <th className="px-2 text-right font-medium">SpO₂</th>
-                      <th className="px-2 text-right font-medium">Pulse</th>
-                      <th className="px-2 text-right font-medium">BP</th>
-                      <th className="px-2 text-right font-medium">Temp</th>
-                      <th className="px-3 text-right font-medium">EWS</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {vitals.map((row) => {
-                      const score = earlyWarningScore({
-                        respRate: row.respRate,
-                        spo2: row.spo2,
-                        systolic: row.systolic,
-                        pulse: row.pulse,
-                        temperatureC: row.temperatureC === null ? null : Number(row.temperatureC),
-                      })
-                      return (
-                        <tr key={row.id} className="border-t">
-                          <td className="px-3 py-1.5">{formatRelative(row.recordedAt)}</td>
-                          <td className="px-2 text-right tabular-nums">{row.respRate ?? "—"}</td>
-                          <td className="px-2 text-right tabular-nums">{row.spo2 ?? "—"}</td>
-                          <td className="px-2 text-right tabular-nums">{row.pulse ?? "—"}</td>
-                          <td className="px-2 text-right tabular-nums">
+                <DataGrid
+                  bare
+                  columns={[
+                    { id: "taken", header: "Taken" },
+                    { id: "rr", header: "RR", align: "right" },
+                    { id: "spo", header: "SpO₂", align: "right" },
+                    { id: "pulse", header: "Pulse", align: "right" },
+                    { id: "bp", header: "BP", align: "right" },
+                    { id: "temp", header: "Temp", align: "right" },
+                    { id: "ews", header: "EWS", align: "right" },
+                  ]}
+                  rows={vitals.map((row) => {
+                    const score = earlyWarningScore({
+                      respRate: row.respRate,
+                      spo2: row.spo2,
+                      systolic: row.systolic,
+                      pulse: row.pulse,
+                      temperatureC:
+                        row.temperatureC === null
+                          ? null
+                          : Number(row.temperatureC),
+                    })
+                    return {
+                      id: String(row.id),
+                      className: "border-t",
+                      cells: {
+                        taken: <>{formatRelative(row.recordedAt)}</>,
+                        rr: <>{row.respRate ?? "—"}</>,
+                        spo: <>{row.spo2 ?? "—"}</>,
+                        pulse: <>{row.pulse ?? "—"}</>,
+                        bp: (
+                          <>
                             {row.systolic ?? "—"}/{row.diastolic ?? "—"}
-                          </td>
-                          <td className="px-2 text-right tabular-nums">
-                            {row.temperatureC === null ? "—" : Number(row.temperatureC)}
-                          </td>
-                          <td className="px-3 py-1.5 text-right">
+                          </>
+                        ),
+                        temp: (
+                          <>
+                            {row.temperatureC === null
+                              ? "—"
+                              : Number(row.temperatureC)}
+                          </>
+                        ),
+                        ews: (
+                          <>
                             <EwsBadge score={score.score} band={score.band} />
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+                          </>
+                        ),
+                      },
+                    }
+                  })}
+                />
               )}
             </CardContent>
           </Card>
@@ -238,15 +285,19 @@ export default async function ErVisitPage({ params }: { params: Promise<{ id: st
               </CardHeader>
               <CardContent className="space-y-2">
                 {(visit.encounter?.notes ?? []).length === 0 ? (
-                  <p className="text-muted-foreground text-[11px]">
+                  <p className="text-[11px] text-muted-foreground">
                     No clinical notes yet — write one from the chart.
                   </p>
                 ) : (
                   visit.encounter?.notes.map((note) => (
-                    <div key={note.id} className="flex items-center justify-between text-[11px]">
+                    <div
+                      key={note.id}
+                      className="flex items-center justify-between text-[11px]"
+                    >
                       <span>{note.type.toLowerCase()}</span>
                       <span className="text-muted-foreground">
-                        {note.status.toLowerCase()} · {formatRelative(note.createdAt)}
+                        {note.status.toLowerCase()} ·{" "}
+                        {formatRelative(note.createdAt)}
                       </span>
                     </div>
                   ))
@@ -259,17 +310,22 @@ export default async function ErVisitPage({ params }: { params: Promise<{ id: st
               </CardHeader>
               <CardContent className="space-y-2">
                 {(visit.encounter?.orders ?? []).length === 0 ? (
-                  <p className="text-muted-foreground text-[11px]">
-                    Nothing ordered yet — labs and imaging are raised from the chart.
+                  <p className="text-[11px] text-muted-foreground">
+                    Nothing ordered yet — labs and imaging are raised from the
+                    chart.
                   </p>
                 ) : (
                   visit.encounter?.orders.map((order) => (
                     <div key={order.id} className="space-y-0.5 text-[11px]">
                       <div className="flex items-center justify-between">
                         <span className="truncate">{order.summary}</span>
-                        <span className="text-muted-foreground">{order.status.toLowerCase()}</span>
+                        <span className="text-muted-foreground">
+                          {order.status.toLowerCase()}
+                        </span>
                       </div>
-                      <p className="text-muted-foreground text-[10px]">{order.type.toLowerCase()}</p>
+                      <p className="text-[10px] text-muted-foreground">
+                        {order.type.toLowerCase()}
+                      </p>
                     </div>
                   ))
                 )}
@@ -285,14 +341,16 @@ export default async function ErVisitPage({ params }: { params: Promise<{ id: st
             </CardHeader>
             <CardContent className="space-y-2 text-xs">
               <div className="flex items-center gap-1.5">
-                <IdCard className="text-muted-foreground size-3.5" />
+                <IdCard className="size-3.5 text-muted-foreground" />
                 <span className="font-mono">{visit.patient.mrn}</span>
               </div>
               <p>
                 {age !== null ? `${age} y` : "age unknown"} ·{" "}
                 {visit.patient.gender.toLowerCase()}
               </p>
-              {visit.patient.phone ? <p className="text-muted-foreground">{visit.patient.phone}</p> : null}
+              {visit.patient.phone ? (
+                <p className="text-muted-foreground">{visit.patient.phone}</p>
+              ) : null}
               <Button asChild size="xs" variant="outline" className="w-full">
                 <Link href={`/patients/${visit.patient.id}`}>
                   <UserRound /> Open patient 360
@@ -308,14 +366,20 @@ export default async function ErVisitPage({ params }: { params: Promise<{ id: st
             <CardContent className="space-y-3 text-[11px]">
               <Timeline
                 items={[
-                  { label: "Arrived", at: visit.arrivalAt, detail: visit.arrivalMode.toLowerCase() },
+                  {
+                    label: "Arrived",
+                    at: visit.arrivalAt,
+                    detail: visit.arrivalMode.toLowerCase(),
+                  },
                   ...(visit.triagedAt
                     ? [
                         {
                           label: "Triaged",
                           at: visit.triagedAt,
                           detail: visit.triageLevel
-                            ? (TRIAGE_LABELS[visit.triageLevel as keyof typeof TRIAGE_LABELS] ?? "")
+                            ? (TRIAGE_LABELS[
+                                visit.triageLevel as keyof typeof TRIAGE_LABELS
+                              ] ?? "")
                             : "",
                         },
                       ]
@@ -344,31 +408,51 @@ export default async function ErVisitPage({ params }: { params: Promise<{ id: st
             </CardHeader>
             <CardContent className="space-y-1.5">
               {visit.admission ? (
-                <Button asChild size="xs" variant="outline" className="w-full justify-start">
+                <Button
+                  asChild
+                  size="xs"
+                  variant="outline"
+                  className="w-full justify-start"
+                >
                   <Link href={`/ipd/${visit.admission.id}`}>
                     <BedDouble /> Admission {visit.admission.admissionNo}
                   </Link>
                 </Button>
               ) : (
-                <p className="text-muted-foreground text-[11px]">
+                <p className="text-[11px] text-muted-foreground">
                   No admission linked to this attendance.
                 </p>
               )}
               {visit.encounter ? (
                 <>
-                  <Button asChild size="xs" variant="ghost" className="w-full justify-start">
+                  <Button
+                    asChild
+                    size="xs"
+                    variant="ghost"
+                    className="w-full justify-start"
+                  >
                     <Link href={`/lab?encounterId=${visit.encounter.id}`}>
                       <FlaskConical /> Laboratory
                     </Link>
                   </Button>
-                  <Button asChild size="xs" variant="ghost" className="w-full justify-start">
+                  <Button
+                    asChild
+                    size="xs"
+                    variant="ghost"
+                    className="w-full justify-start"
+                  >
                     <Link href={`/encounters/${visit.encounter.id}`}>
                       <ClipboardList /> Clinical chart
                     </Link>
                   </Button>
                 </>
               ) : null}
-              <Button asChild size="xs" variant="ghost" className="w-full justify-start">
+              <Button
+                asChild
+                size="xs"
+                variant="ghost"
+                className="w-full justify-start"
+              >
                 <Link href={`/billing?q=${visit.patient.mrn}`}>
                   <Activity /> Billing for this visit
                 </Link>
@@ -384,7 +468,7 @@ export default async function ErVisitPage({ params }: { params: Promise<{ id: st
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-muted-foreground text-[10px] uppercase">{label}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
       <p className="text-xs">{value}</p>
     </div>
   )
@@ -402,12 +486,14 @@ function Timeline({
           <span
             className={cn(
               "mt-1 size-1.5 shrink-0 rounded-full",
-              index === items.length - 1 ? "bg-primary" : "bg-muted-foreground/40"
+              index === items.length - 1
+                ? "bg-primary"
+                : "bg-muted-foreground/40"
             )}
           />
           <div className="min-w-0">
             <p className="capitalize">{item.label}</p>
-            <p className="text-muted-foreground text-[10px]">
+            <p className="text-[10px] text-muted-foreground">
               {formatDateTime(item.at)}
               {item.detail ? ` · ${item.detail}` : ""}
             </p>

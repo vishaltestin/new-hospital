@@ -15,6 +15,7 @@ import { getActiveTariffs, listUnbilledCharges } from "@/lib/queries/billing"
 import { listPatients } from "@/lib/queries/patients"
 import { formatCurrency, formatDate } from "@/lib/format"
 import { toNumber } from "@/lib/billing/money"
+import { DataGrid } from "@/components/data-grid"
 
 export const metadata: Metadata = { title: "Unbilled charges" }
 export const dynamic = "force-dynamic"
@@ -24,13 +25,20 @@ export default async function UnbilledChargesPage({
 }: {
   searchParams: Promise<{ patientId?: string }>
 }) {
-  const context = await requirePermission("billing:read", { nextPath: "/billing/charges" })
+  const context = await requirePermission("billing:read", {
+    nextPath: "/billing/charges",
+  })
   const params = await searchParams
 
   const [worklist, tariffs, patientPage] = await Promise.all([
     listUnbilledCharges(context, { patientId: params.patientId }),
     getActiveTariffs(context),
-    listPatients(context, { page: 1, pageSize: 100, sort: "registeredAt", dir: "desc" }),
+    listPatients(context, {
+      page: 1,
+      pageSize: 100,
+      sort: "registeredAt",
+      dir: "desc",
+    }),
   ])
   const patients = patientPage.rows
 
@@ -81,18 +89,24 @@ export default async function UnbilledChargesPage({
       <div className="grid gap-3 sm:grid-cols-3">
         <Card>
           <CardContent className="py-3">
-            <p className="text-muted-foreground text-[11px]">Waiting to be billed</p>
-            <p className="text-lg font-medium tabular-nums">{money(worklist.total)}</p>
-            <p className="text-muted-foreground text-[10px]">
-              {worklist.charges.length} charge(s) · {worklist.groups.length} patient(s)
+            <p className="text-[11px] text-muted-foreground">
+              Waiting to be billed
+            </p>
+            <p className="text-lg font-medium tabular-nums">
+              {money(worklist.total)}
+            </p>
+            <p className="text-[10px] text-muted-foreground">
+              {worklist.charges.length} charge(s) · {worklist.groups.length}{" "}
+              patient(s)
             </p>
           </CardContent>
         </Card>
         <Card className="sm:col-span-2">
-          <CardContent className="text-muted-foreground py-3 text-[11px]">
-            Charges are captured by the ward, lab, pharmacy and radiology as work happens. Billing
-            only decides how to group them: one invoice per encounter, per stay, or per visit. Once
-            an invoice is raised the charges become <span className="font-medium">INVOICED</span> and
+          <CardContent className="py-3 text-[11px] text-muted-foreground">
+            Charges are captured by the ward, lab, pharmacy and radiology as
+            work happens. Billing only decides how to group them: one invoice
+            per encounter, per stay, or per visit. Once an invoice is raised the
+            charges become <span className="font-medium">INVOICED</span> and
             drop off this list.
           </CardContent>
         </Card>
@@ -100,7 +114,7 @@ export default async function UnbilledChargesPage({
 
       {worklist.groups.length === 0 ? (
         <Card>
-          <CardContent className="text-muted-foreground py-12 text-center text-xs">
+          <CardContent className="py-12 text-center text-xs text-muted-foreground">
             Nothing unbilled — every captured charge is already on an invoice.
           </CardContent>
         </Card>
@@ -116,13 +130,17 @@ export default async function UnbilledChargesPage({
                   >
                     {group.patientName}
                   </Link>
-                  <span className="text-muted-foreground font-mono text-[10px]">{group.mrn}</span>
+                  <span className="font-mono text-[10px] text-muted-foreground">
+                    {group.mrn}
+                  </span>
                   {group.admissionNo ? (
-                    <span className="text-muted-foreground text-[10px]">
+                    <span className="text-[10px] text-muted-foreground">
                       stay {group.admissionNo}
                     </span>
                   ) : null}
-                  <span className="ml-auto text-xs tabular-nums">{money(group.total)}</span>
+                  <span className="ml-auto text-xs tabular-nums">
+                    {money(group.total)}
+                  </span>
                   {context.can("billing:create") ? (
                     <RaiseInvoiceButton
                       patientId={group.patientId}
@@ -133,42 +151,31 @@ export default async function UnbilledChargesPage({
                     />
                   ) : null}
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-[11px]">
-                    <thead className="text-muted-foreground">
-                      <tr>
-                        <th className="py-1 text-left font-medium">Date</th>
-                        <th className="py-1 text-left font-medium">Type</th>
-                        <th className="py-1 text-left font-medium">Description</th>
-                        <th className="py-1 text-right font-medium">Qty</th>
-                        <th className="py-1 text-right font-medium">Rate</th>
-                        <th className="py-1 text-right font-medium">Net</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {group.charges.map((charge) => (
-                        <tr key={charge.id}>
-                          <td className="text-muted-foreground py-1">
-                            {formatDate(charge.serviceDate)}
-                          </td>
-                          <td className="py-1">
-                            <ChargeSourceBadge source={charge.sourceType} />
-                          </td>
-                          <td className="py-1">{charge.description}</td>
-                          <td className="py-1 text-right tabular-nums">
-                            {toNumber(charge.quantity)}
-                          </td>
-                          <td className="py-1 text-right tabular-nums">
-                            {money(toNumber(charge.unitPrice))}
-                          </td>
-                          <td className="py-1 text-right tabular-nums">
-                            {money(toNumber(charge.netAmount))}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <DataGrid
+                  columns={[
+                    { id: "date", header: "Date" },
+                    { id: "type", header: "Type" },
+                    { id: "description", header: "Description", wrap: true },
+                    { id: "qty", header: "Qty", align: "right" },
+                    { id: "rate", header: "Rate", align: "right" },
+                    { id: "net", header: "Net", align: "right" },
+                  ]}
+                  rows={group.charges.map((charge) => ({
+                    id: String(charge.id),
+                    cells: {
+                      date: <>{formatDate(charge.serviceDate)}</>,
+                      type: (
+                        <>
+                          <ChargeSourceBadge source={charge.sourceType} />
+                        </>
+                      ),
+                      description: <>{charge.description}</>,
+                      qty: <>{toNumber(charge.quantity)}</>,
+                      rate: <>{money(toNumber(charge.unitPrice))}</>,
+                      net: <>{money(toNumber(charge.netAmount))}</>,
+                    },
+                  }))}
+                />
               </CardContent>
             </Card>
           ))}

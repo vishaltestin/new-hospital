@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, FlaskConical, Stethoscope } from "lucide-react"
+import { ArrowLeft, FlaskConical, Printer, Stethoscope } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -59,6 +59,13 @@ export default async function LabOrderPage({ params }: { params: Promise<{ id: s
             </Button>
             {!cancelled && !verified && context.can("lab:order") ? (
               <CancelOrderButton orderId={order.id} />
+            ) : null}
+            {!cancelled && order.progress.verified + order.progress.resulted > 0 ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/print/lab/${order.id}`} target="_blank">
+                  <Printer /> {verified ? "Print report" : "Print provisional"}
+                </Link>
+              </Button>
             ) : null}
           </>
         }

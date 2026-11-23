@@ -32,14 +32,10 @@ import {
   startErTreatment,
   triageErVisit,
 } from "@/lib/actions/emergency"
-import {
-  ARRIVAL_MODES,
-  ARRIVAL_MODE_LABELS,
-  ER_DISPOSITIONS,
-  ER_DISPOSITION_LABELS,
-  TRIAGE_LEVEL_VALUES,
-} from "@/lib/validation/criticalcare"
+import { ARRIVAL_MODES, ARRIVAL_MODE_LABELS, ER_DISPOSITIONS, ER_DISPOSITION_LABELS, TRIAGE_LEVEL_VALUES, registrationSchema, triageSchema, erDispositionSchema } from "@/lib/validation/criticalcare"
 import { TRIAGE_LABELS } from "@/lib/criticalcare/rules"
+import { FieldError, FormErrorSummary } from "@/components/forms/field-error"
+import { applyServerErrors, useField, useFormValues, useZodForm } from "@/lib/forms/use-zod-form"
 
 type Patient = { id: string; mrn: string; firstName: string; lastName: string }
 type Bay = { id: string; code: string; ward: { name: string } }
@@ -57,14 +53,25 @@ export function RegisterErDialog({
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [search, setSearch] = useState("")
-  const [patientId, setPatientId] = useState("")
-  const [chiefComplaint, setChiefComplaint] = useState("")
-  const [arrivalMode, setArrivalMode] = useState("WALK_IN")
+  const fm = useZodForm(registrationSchema, {
+    defaultValues: {
+      patientId: "",
+      chiefComplaint: "",
+      arrivalMode: "WALK_IN",
+      bayId: "none",
+      isMlc: false,
+      mlcNumber: "",
+      policeStation: "",
+    },
+  })
+  const [patientId, setPatientId] = useField(fm, "patientId")
+  const [chiefComplaint, setChiefComplaint] = useField(fm, "chiefComplaint")
+  const [arrivalMode, setArrivalMode] = useField(fm, "arrivalMode")
   const [level, setLevel] = useState("none")
-  const [bayId, setBayId] = useState("none")
-  const [isMlc, setIsMlc] = useState(false)
-  const [mlcNumber, setMlcNumber] = useState("")
-  const [policeStation, setPoliceStation] = useState("")
+  const [bayId, setBayId] = useField(fm, "bayId")
+  const [isMlc, setIsMlc] = useField(fm, "isMlc")
+  const [mlcNumber, setMlcNumber] = useField(fm, "mlcNumber")
+  const [policeStation, setPoliceStation] = useField(fm, "policeStation")
 
   const matches = search.trim()
     ? patients
@@ -155,6 +162,7 @@ export function RegisterErDialog({
               onChange={(event) => setChiefComplaint(event.target.value)}
               placeholder="Chest pain since 40 minutes, radiating to the left arm"
             />
+            <FieldError control={fm.control} name="chiefComplaint" />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -172,6 +180,7 @@ export function RegisterErDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError control={fm.control} name="arrivalMode" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Triage now (optional)</Label>
@@ -208,6 +217,7 @@ export function RegisterErDialog({
                   ))}
               </SelectContent>
             </Select>
+            <FieldError control={fm.control} name="bayId" />
           </div>
 
           <label className="flex items-center gap-2 text-xs">
@@ -216,6 +226,7 @@ export function RegisterErDialog({
               checked={isMlc}
               onChange={(event) => setIsMlc(event.target.checked)}
             />
+            <FieldError control={fm.control} name="isMlc" />
             Medico-legal case
           </label>
           {isMlc ? (
@@ -223,6 +234,7 @@ export function RegisterErDialog({
               <div className="space-y-1.5">
                 <Label className="text-xs">MLC number</Label>
                 <Input value={mlcNumber} onChange={(event) => setMlcNumber(event.target.value)} />
+                <FieldError control={fm.control} name="mlcNumber" />
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">Police station</Label>
@@ -230,18 +242,20 @@ export function RegisterErDialog({
                   value={policeStation}
                   onChange={(event) => setPoliceStation(event.target.value)}
                 />
+                <FieldError control={fm.control} name="policeStation" />
               </div>
             </div>
           ) : null}
         </div>
 
+        <FormErrorSummary control={fm.control} names={["patientId"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
-            disabled={isPending || !patientId || chiefComplaint.trim().length < 3}
-            onClick={() =>
+            disabled={isPending}
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const result = await registerErVisit({
                   patientId,
@@ -254,14 +268,14 @@ export function RegisterErDialog({
                   policeStation: isMlc ? policeStation || null : null,
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Registered")
                 setOpen(false)
                 if (result.data?.id) router.push(`/emergency/${result.data.id}`)
                 else router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <ClipboardPlus />}
@@ -287,14 +301,15 @@ export function TriageDialog({
   const [isPending, startTransition] = useTransition()
   const [level, setLevel] = useState("URGENT")
   const [note, setNote] = useState("")
-  const [vitals, setVitals] = useState({
+  const fm = useZodForm(triageSchema, { defaultValues: {
     respRate: "",
     spo2: "",
     systolic: "",
     diastolic: "",
     pulse: "",
     temperatureC: "",
-  })
+  } })
+  const [vitals, setVitals] = useFormValues(fm)
   const [bayId, setBayId] = useState("none")
 
   return (
@@ -380,13 +395,14 @@ export function TriageDialog({
             />
           </div>
         </div>
+        <FormErrorSummary control={fm.control} names={["respRate","spo2","systolic","diastolic","pulse","temperatureC"]} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button
             disabled={isPending}
-            onClick={() =>
+            onClick={fm.handleSubmit(() =>
               startTransition(async () => {
                 const empty = (value: string) => (value.trim() === "" ? null : value)
                 const result = await triageErVisit({
@@ -402,13 +418,13 @@ export function TriageDialog({
                   temperatureC: empty(vitals.temperatureC),
                 })
                 if (!result.ok) {
-                  toast.error(result.error)
+                  if (!applyServerErrors(fm, result)) toast.error(result.error)
                   return
                 }
                 toast.success(result.message ?? "Triaged")
                 setOpen(false)
                 router.refresh()
-              })
+              }))
             }
           >
             {isPending ? <Loader2 className="animate-spin" /> : <Stethoscope />}
@@ -432,9 +448,16 @@ export function ErTreatmentButtons({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
-  const [disposition, setDisposition] = useState("DISCHARGED")
-  const [admissionId, setAdmissionId] = useState(admissions[0]?.id ?? "")
-  const [note, setNote] = useState("")
+  const fm = useZodForm(erDispositionSchema, {
+    defaultValues: {
+      disposition: "DISCHARGED",
+      admissionId: admissions[0]?.id ?? "",
+      note: "",
+    },
+  })
+  const [disposition, setDisposition] = useField(fm, "disposition")
+  const [admissionId, setAdmissionId] = useField(fm, "admissionId")
+  const [note, setNote] = useField(fm, "note")
 
   const closed = status === "DISPOSED" || status === "LEFT_WITHOUT_BEING_SEEN"
 
@@ -493,6 +516,7 @@ export function ErTreatmentButtons({
                       ))}
                     </SelectContent>
                   </Select>
+                  <FieldError control={fm.control} name="disposition" />
                 </div>
                 {disposition === "ADMITTED" ? (
                   <div className="space-y-1.5">
@@ -509,6 +533,7 @@ export function ErTreatmentButtons({
                         ))}
                       </SelectContent>
                     </Select>
+                    <FieldError control={fm.control} name="admissionId" />
                     {admissions.length === 0 ? (
                       <p className="text-muted-foreground text-[11px]">
                         No live admission for this patient yet — admit them from the ward board, then
@@ -525,6 +550,7 @@ export function ErTreatmentButtons({
                     onChange={(event) => setNote(event.target.value)}
                     placeholder="Pain settled after analgesia, discharged with advice"
                   />
+                  <FieldError control={fm.control} name="note" />
                 </div>
               </div>
               <DialogFooter>
@@ -532,8 +558,8 @@ export function ErTreatmentButtons({
                   Cancel
                 </Button>
                 <Button
-                  disabled={isPending || (disposition === "ADMITTED" && !admissionId)}
-                  onClick={() =>
+                  disabled={isPending}
+                  onClick={fm.handleSubmit(() =>
                     startTransition(async () => {
                       const result = await disposeErVisit({
                         visitId,
@@ -542,13 +568,13 @@ export function ErTreatmentButtons({
                         note: note || null,
                       })
                       if (!result.ok) {
-                        toast.error(result.error)
+                        if (!applyServerErrors(fm, result)) toast.error(result.error)
                         return
                       }
                       toast.success(result.message ?? "Disposed")
                       setOpen(false)
                       router.refresh()
-                    })
+                    }))
                   }
                 >
                   {isPending ? <Loader2 className="animate-spin" /> : <LogOut />}
