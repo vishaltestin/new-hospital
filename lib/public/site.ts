@@ -3,7 +3,8 @@ import { cache } from "react"
 import type { SessionContext } from "@/lib/auth/session"
 import { prismaBase } from "@/lib/prisma-base"
 import { getDoctorDayAvailability } from "@/lib/scheduling/availability"
-import { addDaysISO, todayISO, weekdayOf } from "@/lib/time/zone"
+import { doctorPortrait } from "@/lib/public/media"
+import { addDaysISO, nowMinutes, todayISO, weekdayOf } from "@/lib/time/zone"
 
 /**
  * Read models for the public website. Everything here is safe to show to an
@@ -68,6 +69,8 @@ export interface PublicDoctor {
   weekdays: number[]
   sessions: { day: string; from: string; to: string }[]
   isAccepting: boolean
+  /** Public portrait, or null to fall back to a monogram. */
+  photo: string | null
 }
 
 function timeLabel(minutes: number) {
@@ -136,6 +139,7 @@ export const getPublicDoctors = cache(async (): Promise<PublicDoctor[]> => {
         to: timeLabel(s.endMinute),
       })),
       isAccepting: row.isAcceptingAppointments,
+      photo: doctorPortrait(row.user.name),
     }
   })
 })
@@ -292,3 +296,26 @@ export const getNextAvailableSlots = cache(async (limit = 3): Promise<NextSlot[]
   }
   return found
 })
+
+/** Published outpatient hours: Monday to Saturday, 9 AM to 7 PM. */
+const OPD_OPEN_MINUTE = 9 * 60
+const OPD_CLOSE_MINUTE = 19 * 60
+
+export interface OpdStatus {
+  open: boolean
+  headline: string
+  detail: string
+}
+
+/** Whether outpatient clinics are open right now, in the hospital's time zone. */
+export function getOpdStatus(timezone: string): OpdStatus {
+  const weekday = weekdayOf(todayISO(timezone))
+  const minute = nowMinutes(timezone)
+  const clinicDay = weekday !== 0
+  if (clinicDay && minute >= OPD_OPEN_MINUTE && minute < OPD_CLOSE_MINUTE) {
+    return { open: true, headline: "Open now", detail: "Clinics run until 7:00 PM today" }
+  }
+  const opensToday = clinicDay && minute < OPD_OPEN_MINUTE
+  const nextDay = opensToday ? "today" : weekday === 6 || weekday === 0 ? "Monday" : "tomorrow"
+  return { open: false, headline: "Closed now", detail: `Clinics open at 9:00 AM ${nextDay}` }
+}

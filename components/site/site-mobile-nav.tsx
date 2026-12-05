@@ -17,43 +17,45 @@ export function SiteMobileNav({
   phone: string | null
 }) {
   const [open, setOpen] = useState(false)
+  const close = () => setOpen(false)
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu">
+        <Button variant="ghost" size="icon" className="rounded-none lg:hidden" aria-label="Open menu">
           <Menu className="size-5" />
         </Button>
       </SheetTrigger>
-      <SheetContent side="right" className="w-[300px] p-0">
-        <SheetHeader className="border-b px-5 py-4">
-          <SheetTitle className="text-left">Menu</SheetTitle>
+      <SheetContent side="right" className="w-[320px] gap-0 rounded-none p-0">
+        <SheetHeader className="border-b border-slate-200 px-6 py-5">
+          <SheetTitle className="text-left text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">Menu</SheetTitle>
         </SheetHeader>
-        <nav aria-label="Mobile" className="flex flex-col p-3">
-          <Link href="/" onClick={() => setOpen(false)} className="rounded-md px-3 py-2.5 text-[15px] font-medium hover:bg-slate-100">
-            Home
-          </Link>
-          {items.map((item) => (
+        <nav aria-label="Mobile" className="flex flex-col px-6">
+          {[{ href: "/", label: "Home" }, ...items].map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              onClick={() => setOpen(false)}
-              className="rounded-md px-3 py-2.5 text-[15px] font-medium hover:bg-slate-100"
+              onClick={close}
+              className="border-b border-slate-200 py-4 text-[22px] font-editorial font-normal tracking-[-0.015em] text-[#0B1F3A] hover:text-primary"
             >
               {item.label}
             </Link>
           ))}
         </nav>
-        <div className="flex flex-col gap-2 border-t p-5">
-          <Button asChild onClick={() => setOpen(false)}>
-            <Link href="/book">Book appointment</Link>
-          </Button>
-          <Button asChild variant="outline" onClick={() => setOpen(false)}>
-            <Link href={account?.href ?? "/login"}>{account?.label ?? "Sign in"}</Link>
-          </Button>
+        <div className="mt-auto flex flex-col gap-3 p-6">
+          <Link href="/book" onClick={close} className="flex h-12 items-center justify-center bg-primary font-semibold text-white">
+            Book an appointment
+          </Link>
+          <Link
+            href={account?.href ?? "/login"}
+            onClick={close}
+            className="flex h-12 items-center justify-center border border-[#0B1F3A]/20 font-semibold text-[#0B1F3A]"
+          >
+            {account?.label ?? "Patient portal"}
+          </Link>
           {phone ? (
             <a
               href={`tel:${phone.replace(/\s/g, "")}`}
-              className="mt-2 flex items-center justify-center gap-2 rounded-md bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700"
+              className="mt-2 flex items-center justify-center gap-2 bg-[#0B1F3A] py-3 text-sm font-medium text-white"
             >
               <Phone className="size-4" aria-hidden /> Emergency {phone}
             </a>

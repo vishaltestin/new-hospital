@@ -1,4 +1,5 @@
 import { BookingWizard } from "@/components/site/booking-wizard"
+import { Container, Kicker } from "@/components/site/site-bits"
 import { bookingWindow, getPublicDepartments, getPublicDoctors, getSiteInfo } from "@/lib/public/site"
 
 export const dynamic = "force-dynamic"
@@ -20,10 +21,21 @@ export default async function BookPage({
   const initialDate = days.some((day) => day.dateISO === params.date) ? params.date! : null
 
   return (
-    <div className="min-h-[70vh] bg-slate-50">
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 md:py-12">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Book an appointment</h1>
-        <p className="mt-1.5 text-slate-600">Live availability — your slot is reserved the moment you confirm.</p>
+    <>
+      <section className="border-b border-slate-200 bg-[#F5F4EF]">
+        <Container className="grid gap-6 pb-10 pt-10 md:grid-cols-12 md:items-end md:pb-12 md:pt-14">
+          <div className="md:col-span-8">
+            <Kicker>Appointments</Kicker>
+            <h1 className="mt-5 font-editorial text-[40px] font-normal leading-[1.02] tracking-[-0.02em] text-[#0B1F3A] sm:text-[56px]">
+              Book an appointment
+            </h1>
+          </div>
+          <p className="text-[16px] leading-relaxed text-slate-600 md:col-span-4">
+            These are live clinic times. Your slot is reserved the moment you confirm. There is nothing to pay online.
+          </p>
+        </Container>
+      </section>
+      <Container className="min-h-[60vh] pb-24 pt-10">
         <BookingWizard
           doctors={bookable}
           departments={departments.filter((d) => d.doctorCount > 0).map((d) => ({ id: d.id, name: d.name, code: d.code }))}
@@ -34,7 +46,7 @@ export default async function BookPage({
           phone={site?.phone ?? null}
           patientIdLabel={site?.patientIdLabel ?? "UHID"}
         />
-      </div>
-    </div>
+      </Container>
+    </>
   )
 }

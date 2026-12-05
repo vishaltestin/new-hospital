@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 export function SiteNavLinks({ items }: { items: readonly { href: string; label: string }[] }) {
   const pathname = usePathname()
   return (
-    <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
+    <nav aria-label="Main" className="hidden h-full items-stretch gap-7 lg:flex">
       {items.map((item) => {
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`)
         return (
@@ -17,8 +17,9 @@ export function SiteNavLinks({ items }: { items: readonly { href: string; label:
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "rounded-md px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900",
-              active && "text-primary hover:text-primary"
+              "relative flex items-center text-[14.5px] font-medium text-slate-600 transition-colors hover:text-[#0B1F3A]",
+              "after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:scale-x-0 after:bg-primary after:transition-transform hover:after:scale-x-100",
+              active && "text-[#0B1F3A] after:scale-x-100"
             )}
           >
             {item.label}

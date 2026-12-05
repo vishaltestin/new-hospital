@@ -1,12 +1,14 @@
+import Image from "next/image"
 import Link from "next/link"
-import { MapPin } from "lucide-react"
+import { ArrowRight } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
-import { DoctorAvatar, PageIntro, SpecialityIcon } from "@/components/site/site-bits"
+import { Container, DoctorThumb, PageIntro } from "@/components/site/site-bits"
+import { DEPARTMENT_PHOTOS } from "@/lib/public/media"
 import { getPublicDepartments, getPublicDoctors } from "@/lib/public/site"
+import { cn } from "@/lib/utils"
 
 export const dynamic = "force-dynamic"
-export const metadata = { title: "Specialities — DigitalFueled Multispeciality Hospital" }
+export const metadata = { title: "Departments — DigitalFueled Multispeciality Hospital" }
 
 export default async function SpecialitiesPage() {
   const [departments, doctors] = await Promise.all([getPublicDepartments(), getPublicDoctors()])
@@ -14,68 +16,105 @@ export default async function SpecialitiesPage() {
   return (
     <>
       <PageIntro
-        eyebrow="Specialities"
-        title="Clinical departments and diagnostic services"
-        description="Each department runs its own outpatient clinics and works on the same patient record as our labs, imaging and pharmacy."
-      />
-      <div className="mx-auto max-w-7xl space-y-5 px-4 py-12 sm:px-6 md:py-16">
-        {departments.map((department) => {
+        kicker="Specialities"
+        title="Departments and diagnostic services"
+        lede="Clinical departments run their own outpatient clinics. Diagnostics work on the same record, so results reach your consultant without a courier."
+      >
+        <nav aria-label="Departments" className="mt-12 columns-2 gap-8 border-t border-[#0B1F3A]/15 pt-5 text-[15px] sm:columns-3 lg:columns-5">
+          {departments.map((department, index) => (
+            <a
+              key={department.id}
+              href={`#${department.code.toLowerCase()}`}
+              className="flex gap-3 py-1.5 font-medium text-slate-600 hover:text-primary"
+            >
+              <span className="w-6 tabular-nums text-slate-400">{String(index + 1).padStart(2, "0")}</span>
+              {department.name}
+            </a>
+          ))}
+        </nav>
+      </PageIntro>
+
+      <Container className="py-8 md:py-12">
+        {departments.map((department, index) => {
           const team = doctors.filter((doctor) => doctor.departmentId === department.id)
+          const photo = DEPARTMENT_PHOTOS[department.code]
           return (
             <section
               key={department.id}
               id={department.code.toLowerCase()}
-              className="scroll-mt-28 grid grid-cols-1 gap-6 rounded-xl border bg-white p-6 md:grid-cols-[1.4fr_1fr] md:p-8"
+              aria-labelledby={`h-${department.code}`}
+              className="grid scroll-mt-32 gap-8 border-b border-slate-200 py-14 lg:grid-cols-12 lg:gap-12"
             >
-              <div className="flex gap-5">
-                <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-primary">
-                  <SpecialityIcon code={department.code} className="size-6" />
-                </span>
-                <div>
-                  <h2 className="text-xl font-semibold text-slate-900">{department.name}</h2>
-                  {department.description ? (
-                    <p className="mt-2 max-w-2xl leading-relaxed text-slate-600">{department.description}</p>
-                  ) : null}
-                  {department.location ? (
-                    <p className="mt-3 flex items-center gap-1.5 text-sm text-slate-500">
-                      <MapPin className="size-4" aria-hidden />
-                      {department.location}
-                    </p>
-                  ) : null}
-                </div>
+              <div className="lg:col-span-1">
+                <span className="text-[13px] font-semibold tabular-nums text-primary">{String(index + 1).padStart(2, "0")}</span>
               </div>
-              <div className="flex flex-col justify-center gap-3 rounded-lg bg-slate-50 p-4">
+              <div className={cn(photo ? "lg:col-span-6" : "lg:col-span-7")}>
+                <h2 id={`h-${department.code}`} className="text-[32px] font-editorial font-normal leading-[1.05] tracking-[-0.015em] text-[#0B1F3A] sm:text-[40px]">
+                  {department.name}
+                </h2>
+                {department.description ? (
+                  <p className="mt-5 max-w-2xl text-[17px] leading-relaxed text-slate-600">{department.description}</p>
+                ) : null}
+                <dl className="mt-8 grid max-w-xl grid-cols-2 border-t border-slate-200 text-[14px]">
+                  <div className="py-3 pr-4">
+                    <dt className="text-slate-500">Where</dt>
+                    <dd className="mt-0.5 font-medium text-[#0B1F3A]">{department.location ?? "Main building"}</dd>
+                  </div>
+                  <div className="py-3">
+                    <dt className="text-slate-500">Access</dt>
+                    <dd className="mt-0.5 font-medium text-[#0B1F3A]">
+                      {team.length
+                        ? "Book online or by phone"
+                        : department.code === "EMER"
+                          ? "Walk in, 24 hours"
+                          : "On a consultant's referral"}
+                    </dd>
+                  </div>
+                </dl>
+
                 {team.length ? (
-                  <>
-                    <ul className="space-y-3">
+                  <div className="mt-8">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Consultants</p>
+                    <ul className="mt-3 divide-y divide-slate-200 border-y border-slate-200">
                       {team.map((doctor) => (
-                        <li key={doctor.id} className="flex items-center gap-3">
-                          <DoctorAvatar name={doctor.name} initials={doctor.initials} className="size-9 text-xs ring-2" />
-                          <span className="min-w-0 flex-1">
-                            <Link href={`/our-doctors/${doctor.id}`} className="block truncate text-sm font-medium hover:text-primary">
-                              {doctor.name}
-                            </Link>
-                            <span className="block truncate text-xs text-slate-500">{doctor.clinicDays}</span>
-                          </span>
+                        <li key={doctor.id}>
+                          <Link href={`/our-doctors/${doctor.id}`} className="group flex items-center gap-4 py-3">
+                            <DoctorThumb doctor={doctor} className="w-10" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-semibold text-[#0B1F3A] group-hover:text-primary">{doctor.name}</span>
+                              <span className="block text-[13px] text-slate-500">{doctor.speciality}</span>
+                            </span>
+                            <span className="hidden text-[13px] text-slate-500 sm:block">{doctor.clinicDays}</span>
+                          </Link>
                         </li>
                       ))}
                     </ul>
-                    <Button asChild className="w-full sm:w-auto sm:self-start">
-                      <Link href={`/book?speciality=${department.id}`}>Book in {department.name}</Link>
-                    </Button>
-                  </>
+                    <Link
+                      href={`/book?speciality=${department.id}`}
+                      className="mt-6 inline-flex items-center gap-2 text-[15px] font-semibold text-primary hover:underline"
+                    >
+                      Book in {department.name} <ArrowRight className="size-4" aria-hidden />
+                    </Link>
+                  </div>
                 ) : (
-                  <p className="text-sm text-slate-600">
+                  <p className="mt-8 max-w-xl border-l-2 border-primary pl-5 text-[15px] leading-relaxed text-slate-700">
                     {department.code === "EMER"
-                      ? "Open 24 hours, every day. Walk in or call the emergency line — no appointment needed."
-                      : "Services are arranged by your treating consultant. Ask at reception or in your consultation."}
+                      ? "Open every hour of every day. Walk in or call the emergency line — no appointment is needed, and patients are seen in order of clinical urgency."
+                      : "This service is arranged by your treating consultant. Ask at reception or during your consultation."}
                   </p>
                 )}
               </div>
+              {photo ? (
+                <div className="lg:col-span-5">
+                  <div className="relative aspect-[4/3] overflow-hidden bg-slate-100 lg:aspect-[4/5]">
+                    <Image src={photo.src} alt={photo.alt} fill sizes="(min-width: 1024px) 460px, 100vw" className="object-cover" />
+                  </div>
+                </div>
+              ) : null}
             </section>
           )
         })}
-      </div>
+      </Container>
     </>
   )
 }
